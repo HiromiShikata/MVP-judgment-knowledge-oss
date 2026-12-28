@@ -1,3 +1,3 @@
 # MVP-judgment-knowledge-oss
 
-Judgment knowledge MVP, a multi-tenant prototype for managing judgment knowledge. Each tenant's data is kept separate from the others. This repository is the open-source release of the prototype, and customer-specific data is not included.
+Judgment knowledge MVP, a multi-tenant prototype. This repository currently holds only the repository scaffold and license files; the application code is not published here yet. Customer-specific data is not included.
