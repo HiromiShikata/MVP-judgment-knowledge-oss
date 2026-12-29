@@ -38,8 +38,6 @@ export const subscriptionView = async (
     await dependencies.tenantSubscriptionRepository.findTenantSubscription(
       tenantId,
     );
-  // The limit is counted per contract period (see tenantUsageRun), so the view
-  // reads the same period key; a tenant without a contract has no counted period.
   const periodStart = subscription?.currentPeriodStart ?? usagePeriodStart(now);
   const usage = await dependencies.tenantUsageRepository.findTenantUsagePeriod(
     tenantId,

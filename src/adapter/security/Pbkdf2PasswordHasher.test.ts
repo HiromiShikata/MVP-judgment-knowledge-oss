@@ -5,7 +5,6 @@ import {
   timingSafeEqualBytes,
 } from "./Pbkdf2PasswordHasher.js";
 
-// Computed with Python 3 hashlib.pbkdf2_hmac("sha256", password, salt=bytes(range(16)), 100000, dklen=32)
 const KNOWN_STORED =
   "AAECAwQFBgcICQoLDA0ODw==.yNEi7NuUd81IprF1DFmFwLiwUVjQQNIFF8zbSYZd5DY=";
 
