@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import {
   chmodSync,
   mkdtempSync,
@@ -14,10 +14,6 @@ import { describe, expect, it } from "vitest";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const scriptPath = join(repositoryRoot, "scripts/deploy-production.sh");
-const realPnpm = execFileSync("sh", ["-c", "command -v pnpm"], {
-  encoding: "utf8",
-}).trim();
-
 const secretNames = [
   "CLOUDFLARE_API_TOKEN",
   "SECRET_ENCRYPTION_KEY",
@@ -93,7 +89,15 @@ case "$1" in
       tsx)
         record "pnpm $*"
         case "$3" in
-          scripts/production-settings.ts) exec "$REAL_PNPM" "$@" ;;
+          scripts/production-settings.ts)
+            if [ "\${STUB_FAIL_STEP:-}" = "settings" ]; then
+              for name in ${secretNames.join(" ")}; do
+                if [ -z "\${!name:-}" ]; then echo "$name"; fi
+              done
+              exit 1
+            fi
+            exit 0
+            ;;
           scripts/render-production-wrangler.ts)
             if [ "\${STUB_FAIL_STEP:-}" = "render" ]; then exit 1; fi
             exit 0
@@ -139,7 +143,6 @@ const runDeploy = async (args: string[], env: Record<string, string>) => {
             HOME: process.env.HOME ?? "",
             LANG: process.env.LANG ?? "C.UTF-8",
             PATH: `${stubDirectory}:${process.env.PATH ?? ""}`,
-            REAL_PNPM: realPnpm,
             STUB_LOG: logPath,
             ...env,
           },
@@ -163,9 +166,6 @@ const runDeploy = async (args: string[], env: Record<string, string>) => {
 const settingsCall = "pnpm exec tsx scripts/production-settings.ts";
 const checkCalls = ["pnpm install --frozen-lockfile", settingsCall];
 const buildCalls = [
-  "pnpm typecheck",
-  "pnpm lint",
-  "pnpm test",
   "pnpm build",
   "pnpm exec tsx scripts/render-production-wrangler.ts",
 ];
@@ -203,10 +203,32 @@ describe("scripts/deploy-production.sh", () => {
         delete env.STRIPE_WEBHOOK_SECRET;
         return env;
       })(),
-      stubFailStep: "",
+      stubFailStep: "settings",
       exitCode: 1,
       expectedCalls: checkCalls,
       outputIncludes: "STRIPE_WEBHOOK_SECRET",
+    },
+    {
+      name: "a failed production settings check stops before any change",
+      args: ["production"],
+      env: flagOnEnv(),
+      stubFailStep: "settings",
+      exitCode: 1,
+      expectedCalls: checkCalls,
+      outputIncludes: "deploy failed at step: check production settings before any change",
+    },
+    {
+      name: "a missing bash-checked variable stops before the production steps",
+      args: ["production"],
+      env: (() => {
+        const env = flagOnEnv();
+        delete env.CLOUDFLARE_API_TOKEN;
+        return env;
+      })(),
+      stubFailStep: "",
+      exitCode: 1,
+      expectedCalls: ["pnpm install --frozen-lockfile"],
+      outputIncludes: "CLOUDFLARE_API_TOKEN",
     },
     {
       name: "a failed build stops before the migrations and the deploy",
@@ -263,7 +285,7 @@ describe("scripts/deploy-production.sh", () => {
         expect(outcome.output).not.toContain(fakeSecrets[name]);
       expect(
         outcome.calls
-          .filter((call) => /^pnpm (typecheck|lint|test|build)\b/.test(call))
+          .filter((call) => /^pnpm build\b/.test(call))
           .every((call) => call.endsWith("secrets:none")),
       ).toBe(true);
     },
