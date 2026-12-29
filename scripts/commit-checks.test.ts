@@ -62,18 +62,15 @@ describe("commitCheckProblems", () => {
     ).toEqual([]);
   });
 
-  it.each(["neutral", "skipped"])(
-    "reports a %s conclusion",
-    (conclusion) => {
-      const problems = commitCheckProblems(
-        [run(1, "unit", "completed", conclusion)],
-        [],
-      );
+  it.each(["neutral", "skipped"])("reports a %s conclusion", (conclusion) => {
+    const problems = commitCheckProblems(
+      [run(1, "unit", "completed", conclusion)],
+      [],
+    );
 
-      expect(problems).toHaveLength(1);
-      expect(problems[0]).toContain("unit");
-    },
-  );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("unit");
+  });
 
   it("uses the newer successful run when an older run failed", () => {
     expect(

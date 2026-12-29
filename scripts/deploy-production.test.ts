@@ -215,7 +215,8 @@ describe("scripts/deploy-production.sh", () => {
       stubFailStep: "settings",
       exitCode: 1,
       expectedCalls: checkCalls,
-      outputIncludes: "deploy failed at step: check production settings before any change",
+      outputIncludes:
+        "deploy failed at step: check production settings before any change",
     },
     {
       name: "a missing bash-checked variable stops before the production steps",
