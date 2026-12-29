@@ -46,7 +46,6 @@ const listAllDocumentIds = async (
 const deleteTenantData = async (
   dependencies: AppDependencies,
   subscription: TenantSubscription,
-  now: Date,
 ): Promise<void> => {
   const documentIds = await listAllDocumentIds(
     dependencies,
@@ -55,10 +54,9 @@ const deleteTenantData = async (
   for (const documentId of documentIds)
     await dependencies.fileStorage.delete(documentId);
   await dependencies.tenantData.deleteAll(subscription.tenantId);
-  await dependencies.tenantSubscriptionRepository.saveTenantSubscription({
-    ...subscription,
-    dataDeletedAt: now,
-  });
+  await dependencies.tenantSubscriptionRepository.deleteTenantSubscription(
+    subscription.tenantId,
+  );
 };
 
 export const runTenantLifecycle = async (
@@ -88,7 +86,7 @@ export const runTenantLifecycle = async (
         dependencies.paidSaas.tenantDataDeletionEnabled &&
         isDeletionDue(current, now)
       ) {
-        await deleteTenantData(dependencies, current, now);
+        await deleteTenantData(dependencies, current);
         deletedTenantCount += 1;
       }
     } catch (error) {

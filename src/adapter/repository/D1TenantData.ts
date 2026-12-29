@@ -188,9 +188,9 @@ export const tenantTablePlans: TenantTablePlan[] = [
     TENANT,
   ),
   rowsTable("role", ["id", "tenant_id", "name", "kind", "permissions"], TENANT),
-  {
-    table: "tenant_subscription",
-    exportColumns: [
+  rowsTable(
+    "tenant_subscription",
+    [
       "tenant_id",
       "plan_code",
       "status",
@@ -203,22 +203,13 @@ export const tenantTablePlans: TenantTablePlan[] = [
       "ended_at",
       "data_deleted_at",
     ],
-    scope: TENANT,
-    deleteSql: null,
-  },
-  {
-    table: "tenant",
-    exportColumns: [
-      "id",
-      "name",
-      "login_methods",
-      "allowed_email_domain",
-      "totp_required",
-    ],
-    scope: "id = ?",
-    deleteSql:
-      "UPDATE tenant SET name = '', login_methods = '[]', allowed_email_domain = NULL, totp_required = 0 WHERE id = ?",
-  },
+    TENANT,
+  ),
+  rowsTable(
+    "tenant",
+    ["id", "name", "login_methods", "allowed_email_domain", "totp_required"],
+    "id = ?",
+  ),
 ];
 
 export const tenantExcludedTables: string[] = [

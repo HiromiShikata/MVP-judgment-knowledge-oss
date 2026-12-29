@@ -220,12 +220,10 @@ describe("a cancelled company's data over the D1 and R2 adapters", () => {
     expect(await companyARows()).toBe(0);
     expect(await companyAFile()).toBeNull();
     expect(
-      (
-        await dependencies.tenantSubscriptionRepository.findTenantSubscription(
-          "tenant-a",
-        )
-      )?.dataDeletedAt?.getTime(),
-    ).toBe(clock.now().getTime());
+      await dependencies.tenantSubscriptionRepository.findTenantSubscription(
+        "tenant-a",
+      ),
+    ).toBeNull();
     expect(await statusOf(ownerA, "/api/tenant-export")).toBe(401);
     expect(
       rowsOutsideRecords(await dependencies.tenantData.exportAll("tenant-b")),

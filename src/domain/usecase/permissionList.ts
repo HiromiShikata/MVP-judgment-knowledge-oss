@@ -1,3 +1,4 @@
+import { paidPermissionCodes } from "../subscription/paidPermissionCodes.js";
 import type {
   AppDependencies,
   PermissionCode,
@@ -17,11 +18,6 @@ const permissions: [PermissionCode, string, string][] = [
   ["manageSubscription", "契約の管理", "tenant"],
   ["viewAuditLog", "監査ログの閲覧", "tenant"],
   ["exportTenantData", "データのエクスポート", "tenant"],
-];
-const paidPermissionCodes: PermissionCode[] = [
-  "manageSubscription",
-  "viewAuditLog",
-  "exportTenantData",
 ];
 export const availablePermissions = (
   paidSaasEnabled: boolean,

@@ -10,4 +10,5 @@ export interface TenantSubscriptionRepository {
   ): Promise<TenantSubscription | null>;
   listTenantSubscriptions(): Promise<TenantSubscription[]>;
   saveTenantSubscription(subscription: TenantSubscription): Promise<void>;
+  deleteTenantSubscription(tenantId: string): Promise<void>;
 }

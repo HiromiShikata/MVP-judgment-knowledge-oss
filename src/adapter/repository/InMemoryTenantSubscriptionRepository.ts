@@ -34,6 +34,13 @@ export class InMemoryTenantSubscriptionRepository
     return [...this.subscriptions];
   }
 
+  async deleteTenantSubscription(tenantId: string) {
+    const index = this.subscriptions.findIndex(
+      (item) => item.tenantId === tenantId,
+    );
+    if (index >= 0) this.subscriptions.splice(index, 1);
+  }
+
   async saveTenantSubscription(subscription: TenantSubscription) {
     const index = this.subscriptions.findIndex(
       (item) => item.tenantId === subscription.tenantId,

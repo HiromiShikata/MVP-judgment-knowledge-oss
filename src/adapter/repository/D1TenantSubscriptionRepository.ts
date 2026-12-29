@@ -88,6 +88,13 @@ export class D1TenantSubscriptionRepository
     return this.findOne("stripe_customer_id = ?", stripeCustomerId);
   }
 
+  async deleteTenantSubscription(tenantId: string): Promise<void> {
+    await this.database
+      .prepare("DELETE FROM tenant_subscription WHERE tenant_id = ?")
+      .bind(tenantId)
+      .run();
+  }
+
   async listTenantSubscriptions(): Promise<TenantSubscription[]> {
     const result = await this.database
       .prepare("SELECT * FROM tenant_subscription")

@@ -2,6 +2,7 @@ import { ForbiddenError, UnauthorizedError } from "../entity/DomainError.js";
 import type { PermissionCode } from "../entity/Permission.js";
 import type { Session } from "../entity/Session.js";
 import type { User } from "../entity/User.js";
+import { paidPermissionCodes } from "../subscription/paidPermissionCodes.js";
 import type { AppDependencies } from "./adapter-interface/ports.js";
 
 export type AuthenticatedUser = {
@@ -50,7 +51,12 @@ export const authenticate = async (
           ...new Set(
             roles
               .filter((role) => user.roleIds.includes(role.id))
-              .flatMap((role) => role.permissions),
+              .flatMap((role) => role.permissions)
+              .filter(
+                (code) =>
+                  dependencies.paidSaas.enabled ||
+                  !paidPermissionCodes.includes(code),
+              ),
           ),
         ],
   };

@@ -172,11 +172,13 @@ describe("runTenantLifecycle", () => {
         [subscription],
         deletionEnabled,
       );
-      expect(after?.status).toBe(expectedStatus);
       expect(deletedTenantIds).toEqual(expectedDeleted ? ["tenant-1"] : []);
-      expect(after?.dataDeletedAt).toEqual(
-        expectedDeleted ? NOW : subscription.dataDeletedAt,
-      );
+      if (expectedDeleted) {
+        expect(after).toBeNull();
+        return;
+      }
+      expect(after?.status).toBe(expectedStatus);
+      expect(after?.dataDeletedAt).toEqual(subscription.dataDeletedAt);
     },
   );
 
@@ -252,9 +254,8 @@ describe("runTenantLifecycle", () => {
     expect((failure as AggregateError).errors).toHaveLength(1);
     expect(deletedTenantIds).toEqual(["tenant-2"]);
     expect(
-      (await subscriptionRepository.findTenantSubscription("tenant-2"))
-        ?.dataDeletedAt,
-    ).toEqual(NOW);
+      await subscriptionRepository.findTenantSubscription("tenant-2"),
+    ).toBeNull();
     expect(
       (await subscriptionRepository.findTenantSubscription("tenant-1"))
         ?.dataDeletedAt,

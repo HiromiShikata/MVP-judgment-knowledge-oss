@@ -174,32 +174,15 @@ describe("D1TenantData", () => {
       expect(json).not.toContain(otherTenantValue);
   });
 
-  it("deletes every row of the tenant in one batch and keeps the subscription row, leaving the other tenant intact", async () => {
+  it("deletes every row of the tenant, the tenant and its subscription included, in one batch and leaves the other tenant intact", async () => {
     const database = createSqliteDatabase();
     seedTwoTenants(database);
     await new D1TenantData(asD1Database(database)).deleteAll("tenant-1");
-    for (const plan of tenantTablePlans) {
-      if (plan.table === "tenant" || plan.table === "tenant_subscription")
-        continue;
+    for (const plan of tenantTablePlans)
       expect(countRows(database, plan.table, "tenant-1")).toBe(0);
-    }
     expect(countRows(database, "user_account", "tenant-2")).toBe(1);
     expect(countRows(database, "document", "tenant-2")).toBe(1);
     expect(countRows(database, "audit_log_entry", "tenant-2")).toBe(1);
-    const subscription = database
-      .prepare(
-        "SELECT status, ended_at FROM tenant_subscription WHERE tenant_id = 'tenant-1'",
-      )
-      .get() as { status: string; ended_at: string };
-    expect(subscription).toEqual({
-      status: "ended",
-      ended_at: "2026-12-01T00:00:00Z",
-    });
-    const tenant = database
-      .prepare(
-        "SELECT name, allowed_email_domain FROM tenant WHERE id = 'tenant-1'",
-      )
-      .get() as { name: string; allowed_email_domain: string | null };
-    expect(tenant).toEqual({ name: "", allowed_email_domain: null });
+    expect(countRows(database, "tenant", "tenant-2")).toBe(1);
   });
 });
