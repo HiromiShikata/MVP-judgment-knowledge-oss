@@ -65,6 +65,16 @@ describe("renderProductionWranglerToml", () => {
     }
   });
 
+  it("writes the configured product name as a Worker var", () => {
+    const rendered = renderProductionWranglerToml(source, {
+      PRODUCTION_D1_DATABASE_ID: "00000000-0000-4000-8000-000000000001",
+      PAID_SAAS_ENABLED: "false",
+      PRODUCT_NAME: "テスト製品",
+    });
+
+    expect(rendered).toContain('PRODUCT_NAME = "テスト製品"');
+  });
+
   it.each([
     {
       name: "a missing D1 id",
