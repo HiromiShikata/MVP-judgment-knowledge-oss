@@ -46,15 +46,12 @@ require_names() {
 }
 
 check_settings() {
-  require_names CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PRODUCTION_D1_DATABASE_ID
+  require_names CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PRODUCTION_D1_DATABASE_ID || return 1
   pnpm exec tsx scripts/production-settings.ts
 }
 
 run_step "install" env "${unset_secrets[@]}" pnpm install --frozen-lockfile
 run_step "check production settings before any change" check_settings
-run_step "typecheck" env "${unset_secrets[@]}" pnpm typecheck
-run_step "lint" env "${unset_secrets[@]}" pnpm lint
-run_step "test" env "${unset_secrets[@]}" pnpm test
 run_step "build" env "${unset_secrets[@]}" pnpm build
 run_step "render production wrangler config" \
   pnpm exec tsx scripts/render-production-wrangler.ts

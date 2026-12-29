@@ -2,6 +2,8 @@ import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./adapter/presentation/layout";
+import { paidRouteDecision } from "./adapter/presentation/paidRouteGate";
+import { usePaidSaasEnabled } from "./adapter/presentation/productName";
 import {
   AccountSecurityPage,
   AuditLogPage,
@@ -40,22 +42,98 @@ import "./styles.css";
 function Authenticated({ children }: { children: ReactNode }) {
   return <AppLayout>{children}</AppLayout>;
 }
+
+function PaidRoute({ children }: { children: ReactNode }) {
+  const enabled = usePaidSaasEnabled();
+  const decision = paidRouteDecision(enabled);
+  if (decision === "wait") return null;
+  if (decision === "login") return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
 function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/login/second-factor" element={<LoginSecondFactorPage />} />
-      <Route path="/login/enrollment" element={<LoginEnrollmentPage />} />
-      <Route path="/signup" element={<SignupPage />} />
-      <Route path="/signup/verify" element={<SignupVerifyPage />} />
-      <Route path="/signup/plan" element={<SignupPlanPage />} />
-      <Route path="/signup/agreement" element={<SignupAgreementPage />} />
-      <Route path="/signup/confirm" element={<SignupConfirmPage />} />
-      <Route path="/legal/:kind" element={<LegalPage />} />
-      <Route path="/password-reset" element={<PasswordResetPage />} />
+      <Route
+        path="/login/second-factor"
+        element={
+          <PaidRoute>
+            <LoginSecondFactorPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/login/enrollment"
+        element={
+          <PaidRoute>
+            <LoginEnrollmentPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/signup"
+        element={
+          <PaidRoute>
+            <SignupPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/signup/verify"
+        element={
+          <PaidRoute>
+            <SignupVerifyPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/signup/plan"
+        element={
+          <PaidRoute>
+            <SignupPlanPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/signup/agreement"
+        element={
+          <PaidRoute>
+            <SignupAgreementPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/signup/confirm"
+        element={
+          <PaidRoute>
+            <SignupConfirmPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/legal/:kind"
+        element={
+          <PaidRoute>
+            <LegalPage />
+          </PaidRoute>
+        }
+      />
+      <Route
+        path="/password-reset"
+        element={
+          <PaidRoute>
+            <PasswordResetPage />
+          </PaidRoute>
+        }
+      />
       <Route
         path="/password-reset/confirm"
-        element={<PasswordResetConfirmPage />}
+        element={
+          <PaidRoute>
+            <PasswordResetConfirmPage />
+          </PaidRoute>
+        }
       />
       <Route
         path="/"
