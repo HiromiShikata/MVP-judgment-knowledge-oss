@@ -52,9 +52,13 @@ describe("commitCheckProblems", () => {
 
   it("ignores a named check even when it is in progress", () => {
     expect(
-      commitCheckProblems([run(1, "ignored", "in_progress", null)], [
-        "ignored",
-      ]),
+      commitCheckProblems(
+        [
+          run(1, "ignored", "in_progress", null),
+          run(2, "ci", "completed", "success"),
+        ],
+        ["ignored"],
+      ),
     ).toEqual([]);
   });
 

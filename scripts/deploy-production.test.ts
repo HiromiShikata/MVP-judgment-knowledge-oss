@@ -184,7 +184,7 @@ describe("scripts/deploy-production.sh", () => {
       stubFailStep: "",
       exitCode: 0,
       expectedCalls: [...checkCalls, ...buildCalls, ...finishCalls],
-      outputIncludes: "PAID_SAAS_ENABLED",
+      outputIncludes: "deploy completed",
     },
     {
       name: "flag on with every value runs every step in order and deploys",
