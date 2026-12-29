@@ -1,0 +1,4 @@
+CREATE TABLE tenant_subscription_next (tenant_id TEXT PRIMARY KEY REFERENCES tenant(id), plan_code TEXT, status TEXT NOT NULL, stripe_customer_id TEXT UNIQUE, stripe_subscription_id TEXT UNIQUE, current_period_start TEXT, current_period_end TEXT, cancel_at_period_end INTEGER NOT NULL DEFAULT 0, started_at TEXT, ended_at TEXT, data_deleted_at TEXT);
+INSERT INTO tenant_subscription_next (tenant_id, plan_code, status, stripe_customer_id, stripe_subscription_id, current_period_start, current_period_end, cancel_at_period_end, started_at, ended_at, data_deleted_at) SELECT tenant_id, plan_code, status, stripe_customer_id, stripe_subscription_id, current_period_start, current_period_end, cancel_at_period_end, started_at, ended_at, data_deleted_at FROM tenant_subscription;
+DROP TABLE tenant_subscription;
+ALTER TABLE tenant_subscription_next RENAME TO tenant_subscription;

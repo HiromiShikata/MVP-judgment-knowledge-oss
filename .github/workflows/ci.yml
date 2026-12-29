@@ -1,0 +1,114 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: typecheck
+        run: pnpm typecheck
+      - name: lint
+        run: pnpm lint
+      - name: build web
+        run: pnpm build
+      - name: build storybook
+        run: pnpm build-storybook
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: test
+        run: pnpm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: install chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: e2e
+        run: pnpm e2e --project=mvp
+      - name: upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-mvp-test-results
+          path: test-results/
+          if-no-files-found: warn
+
+  e2e-paid-saas:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: abc
+            scenes: "a: sign-up|b: declined|c: cancellation"
+          - group: def
+            scenes: "d: password|e: two-factor|f: every"
+          - group: g
+            scenes: "g: the Owner builds a role"
+          - group: h
+            scenes: "h: the audit log lists"
+          - group: i
+            scenes: "i: the Owner is refused an internal provider"
+          - group: j
+            scenes: "j: the export holds"
+          - group: k
+            scenes: "k: the user limit is refused"
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: install chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: e2e
+        run: pnpm e2e --project=paid-saas --grep "${{ matrix.scenes }}"
+      - name: upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-paid-saas-${{ matrix.group }}-test-results
+          path: test-results/
+          if-no-files-found: warn

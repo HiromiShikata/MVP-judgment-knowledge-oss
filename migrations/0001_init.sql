@@ -1,0 +1,11 @@
+PRAGMA foreign_keys = ON;
+CREATE TABLE tenant (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE document (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), issue_number INTEGER, title TEXT NOT NULL, url TEXT, page_count INTEGER, UNIQUE(tenant_id, issue_number));
+CREATE TABLE organization (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), name TEXT NOT NULL, UNIQUE(tenant_id, name));
+CREATE TABLE judgment_criterion (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), name TEXT NOT NULL, UNIQUE(tenant_id, name));
+CREATE TABLE decider (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), organization_id TEXT NOT NULL REFERENCES organization(id), name TEXT NOT NULL);
+CREATE TABLE judgment_case (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), document_id TEXT REFERENCES document(id), issue_number INTEGER, article_title TEXT NOT NULL, pdf_page INTEGER, printed_page INTEGER, decided_on TEXT, situation TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL, quote TEXT NOT NULL);
+CREATE TABLE judgment_case_decider (judgment_case_id TEXT NOT NULL REFERENCES judgment_case(id), decider_id TEXT NOT NULL REFERENCES decider(id), PRIMARY KEY(judgment_case_id, decider_id));
+CREATE TABLE judgment_case_criterion (judgment_case_id TEXT NOT NULL REFERENCES judgment_case(id), criterion_id TEXT NOT NULL REFERENCES judgment_criterion(id), PRIMARY KEY(judgment_case_id, criterion_id));
+CREATE TABLE consultation (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), situation TEXT NOT NULL);
+CREATE TABLE consultation_judgment_case (consultation_id TEXT NOT NULL REFERENCES consultation(id), judgment_case_id TEXT NOT NULL REFERENCES judgment_case(id), rank INTEGER NOT NULL, PRIMARY KEY(consultation_id, judgment_case_id));

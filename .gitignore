@@ -1,0 +1,9 @@
+node_modules
+dist
+.wrangler
+
+.dev.vars
+.wrangler/
+test-results/
+playwright-report/
+wrangler.production.toml

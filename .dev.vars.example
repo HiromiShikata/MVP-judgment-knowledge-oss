@@ -1,0 +1,11 @@
+# SEED_SUPERADMIN_PASSWORD is required only by pnpm seed:local
+PAID_SAAS_ENABLED=true
+TENANT_DATA_DELETION_ENABLED=false
+APP_BASE_URL=http://localhost:8799
+ERROR_NOTIFICATION_TO=ops@example.test
+TERMS_OF_SERVICE_VERSION=2026-01-01
+PRIVACY_POLICY_VERSION=2026-01-01
+COMMERCIAL_TRANSACTIONS_VERSION=2026-01-01
+SECRET_ENCRYPTION_KEY=
+SUBSCRIPTION_PLANS_JSON='[{"code":"standard","name":"標準","description":"試験用のプラン","priceTaxIncludedYen":11000,"priceTaxExcludedYen":10000,"stripePriceId":"price_local_standard","userLimit":5,"consultationLimitPerPeriod":100,"documentExtractionLimitPerPeriod":50}]'
+SES_ENDPOINT_URL=http://127.0.0.1:8025

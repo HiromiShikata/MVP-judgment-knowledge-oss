@@ -1,0 +1,13 @@
+[
+  {
+    "code": "standard-test",
+    "name": "テスト用スタンダードプラン",
+    "description": "テスト用のプランです。実在の料金ではありません。",
+    "priceTaxIncludedYen": 11000,
+    "priceTaxExcludedYen": 10000,
+    "stripePriceId": "price_test_standard",
+    "userLimit": 2,
+    "consultationLimitPerPeriod": 50,
+    "documentExtractionLimitPerPeriod": 10
+  }
+]

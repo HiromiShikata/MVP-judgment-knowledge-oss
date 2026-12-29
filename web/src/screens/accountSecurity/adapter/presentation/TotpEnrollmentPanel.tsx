@@ -1,0 +1,58 @@
+import { type FormEvent, useId } from "react";
+import { Button, Card, Input } from "../../../../adapter/presentation/ui";
+import type { TotpEnrollment } from "../../domain/accountSecurity";
+
+export function TotpEnrollmentPanel({
+  enrollment,
+  invalid,
+  onConfirm,
+}: {
+  enrollment: TotpEnrollment;
+  invalid: boolean;
+  onConfirm: (code: string) => void;
+}) {
+  const codeId = useId();
+  return (
+    <Card>
+      <h2>認証アプリの登録</h2>
+      <dl>
+        <dt>秘密鍵</dt>
+        <dd>
+          <code className="break-all">{enrollment.secret}</code>
+        </dd>
+        <dt>リンク</dt>
+        <dd>
+          <a href={enrollment.otpauthUrl}>認証アプリで開く</a>
+        </dd>
+      </dl>
+      {invalid && (
+        <p role="alert" className="alert">
+          コードが正しくありません。
+        </p>
+      )}
+      <form
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          onConfirm(
+            (event.currentTarget.elements.namedItem("code") as HTMLInputElement)
+              .value,
+          );
+        }}
+      >
+        <label htmlFor={codeId}>
+          認証アプリの 6 桁のコード
+          <Input
+            id={codeId}
+            name="code"
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            required
+          />
+        </label>
+        <Button type="submit">登録を完了する</Button>
+      </form>
+    </Card>
+  );
+}

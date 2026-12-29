@@ -1,0 +1,179 @@
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Page } from "@playwright/test";
+
+const mailDirFromEnv = process.env.E2E_MAIL_DIR;
+if (mailDirFromEnv === undefined || mailDirFromEnv === "")
+  throw new Error("E2E_MAIL_DIR is required");
+export const mailDir: string = mailDirFromEnv;
+export const screenshotDir = join(process.cwd(), "test-results", "paid-saas");
+export const planName = "テスト用スタンダードプラン";
+export const ownerPassword = "paid-saas-admin-2026";
+
+export type Shot = (name: string) => Promise<void>;
+export const noShot: Shot = async () => {};
+
+export const uniqueEmail = (scene: string, label: string) =>
+  `paid-saas-${scene}-${label}-${Date.now()}@example.test`;
+
+type SentMail = { to: string; subject: string; text: string };
+
+const readSentMails = (): SentMail[] =>
+  readdirSync(mailDir)
+    .sort()
+    .map((file) => {
+      const record = JSON.parse(readFileSync(join(mailDir, file), "utf8")) as {
+        body: string;
+      };
+      const sent = JSON.parse(record.body) as {
+        Destination: { ToAddresses: string[] };
+        Content: {
+          Simple: {
+            Subject: { Data: string };
+            Body: { Text: { Data: string } };
+          };
+        };
+      };
+      return {
+        to: sent.Destination.ToAddresses[0] ?? "",
+        subject: sent.Content.Simple.Subject.Data,
+        text: sent.Content.Simple.Body.Text.Data,
+      };
+    });
+
+const mailsTo = (to: string, subject: string) =>
+  readSentMails().filter((mail) => mail.to === to && mail.subject === subject);
+
+export async function openMailLink(page: Page, to: string, subject: string) {
+  await expect.poll(() => mailsTo(to, subject).length).toBe(1);
+  const [mail] = mailsTo(to, subject);
+  const link = new URL(/https?:\/\/\S+/.exec(mail?.text ?? "")?.[0] ?? "");
+  await page.goto(`${link.pathname}${link.search}`);
+}
+
+export const contractLoaded = (page: Page) =>
+  page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/subscription" &&
+      response.request().method() === "GET",
+  );
+
+export const detailValue = (page: Page, label: string) =>
+  page.locator(`dt:text-is("${label}") + dd`);
+
+export async function capture(page: Page, name: string) {
+  mkdirSync(screenshotDir, { recursive: true });
+  await page.screenshot({
+    path: join(screenshotDir, `${name}.png`),
+    fullPage: true,
+  });
+}
+
+export async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+export async function signUpAccount(
+  page: Page,
+  input: { email: string; tenantName: string; userName: string },
+  shot: Shot,
+) {
+  await page.goto("/signup");
+  await page.getByLabel("メールアドレス").fill(input.email);
+  await page.getByRole("button", { name: "確認メールを送る" }).click();
+  await expect(
+    page.getByRole("heading", { name: "確認メールを送りました" }),
+  ).toBeVisible();
+  await openMailLink(page, input.email, "判断ナレッジへの新規登録");
+  await page.getByLabel("組織名").fill(input.tenantName);
+  await page.getByLabel("氏名").fill(input.userName);
+  await page.getByLabel("パスワード（12 文字以上）").fill(ownerPassword);
+  await shot("signup-verify");
+  const registered = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/public/signups" &&
+      response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "登録する" }).click();
+  expect((await registered).ok()).toBeTruthy();
+  await expect(page).toHaveURL(/\/signup\/plan$/);
+}
+
+export async function payForPlan(page: Page, shot: Shot) {
+  await expect(
+    page.getByRole("heading", { name: "プランを選ぶ" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: `${planName} を選ぶ` }).click();
+  await page.getByRole("checkbox", { name: /利用規約\s*に同意する/ }).check();
+  await page
+    .getByRole("checkbox", { name: /プライバシーポリシー\s*に同意する/ })
+    .check();
+  await page.getByRole("button", { name: "同意して次へ" }).click();
+  await expect(page).toHaveURL(/\/signup\/confirm\?plan=standard-test$/);
+  await expect(page.locator(".signup-confirmation")).toBeVisible();
+  await shot("confirmation");
+  await page.getByRole("button", { name: "支払いに進む" }).click();
+  await page.waitForURL(/\/stub\/checkout\//);
+  const loaded = contractLoaded(page);
+  await page.getByRole("button", { name: "テストカードで支払う" }).click();
+  await expect(page).toHaveURL(/\/subscription\?checkout=success$/);
+  await loaded;
+  await expect(detailValue(page, "状態")).toHaveText("利用中");
+}
+
+export async function logIn(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.getByLabel("メールアドレス").fill(email);
+  await page.getByLabel("パスワード").fill(password);
+  const session = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/session" &&
+      response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  expect((await session).ok()).toBeTruthy();
+  await expect(page).toHaveURL(/\/(?:signup\/plan)?$/);
+}
+
+export async function logOut(page: Page) {
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+}
+
+export async function createRole(page: Page, name: string) {
+  await page.goto("/roles");
+  const created = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/roles" &&
+      response.request().method() === "POST",
+  );
+  await page.getByLabel("ロール名").fill(name);
+  await page.getByRole("button", { name: "作成", exact: true }).click();
+  expect((await created).ok()).toBeTruthy();
+}
+
+export async function createUser(
+  page: Page,
+  input: { email: string; name: string; password: string; roleName: string },
+) {
+  await page.goto("/users");
+  await page.getByRole("button", { name: "発行", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("メールアドレス").fill(input.email);
+  await dialog.getByLabel("名前").fill(input.name);
+  await dialog.getByLabel("パスワード").fill(input.password);
+  await dialog.getByRole("checkbox", { name: input.roleName }).check();
+  const issued = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/users" &&
+      response.request().method() === "POST",
+  );
+  await dialog.getByRole("button", { name: "発行", exact: true }).click();
+  expect((await issued).ok()).toBeTruthy();
+  await expect(dialog).toBeHidden();
+}
