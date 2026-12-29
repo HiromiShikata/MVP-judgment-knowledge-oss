@@ -24,6 +24,7 @@ export const paidSaasVarNames = [
 ] as const;
 
 export const productionVarNames = [
+  "PRODUCT_NAME",
   "PAID_SAAS_ENABLED",
   "TENANT_DATA_DELETION_ENABLED",
   "SES_ENDPOINT_URL",
