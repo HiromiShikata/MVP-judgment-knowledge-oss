@@ -50,5 +50,10 @@
     "clsx": "latest",
     "tailwind-merge": "latest",
     "lucide-react": "latest"
+  },
+  "pnpm": {
+    "overrides": {
+      "ws": "8.23.4"
+    }
   }
 }
