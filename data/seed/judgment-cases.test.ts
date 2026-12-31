@@ -26,8 +26,7 @@ describe("judgment case source quotes", () => {
       const repository = new URL(judgmentCase.sourceUrl).pathname
         .split("/")
         .filter(Boolean)
-        .slice(1, 3)
-        .slice(-1)
+        .slice(1, 2)
         .join("/");
       expect(judgmentCase.organization).toBe(repository);
     }

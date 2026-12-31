@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { call, createApiFixture, loginAs } from "./testSupport/apiFixture.js";
+import {
+  call,
+  createApiFixture,
+  loginAs,
+  seedJudgmentCases,
+} from "./testSupport/apiFixture.js";
 
 const countListShapeCalls = async (limit: number) => {
   const fixture = await createApiFixture();
@@ -65,10 +70,9 @@ describe("GET /api/judgment-cases list shaping", () => {
     expect(item).toMatchObject({
       citation: {
         documentId: "document-1",
-        documentTitle:
-          "feat: render array references and rebuild committed bin",
+        documentTitle: seedJudgmentCases[0]?.sourceTitle,
         page: null,
-        quote: "Output for non-array references is unchanged.",
+        quote: seedJudgmentCases[0]?.quote,
         url: expect.stringMatching(/^https:\/\//),
       },
       deciders: [
