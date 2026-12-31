@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     env:
-      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event.before == '0000000000000000000000000000000000000000' && '' || github.event.before) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +29,8 @@ jobs:
             run: pnpm typecheck
           - name: lint
             run: pnpm lint
+      - name: contract
+        run: pnpm exec vitest run src/adapter/endpoint/rest/responseShapes.test.ts src/adapter/endpoint/rest/judgmentCaseResponseContract.test.ts
       - parallel:
           - name: build web
             run: pnpm build
@@ -43,7 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     env:
-      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event.before == '0000000000000000000000000000000000000000' && '' || github.event.before) }}
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,7 +85,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     env:
-      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event.before == '0000000000000000000000000000000000000000' && '' || github.event.before) }}
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v4
         with:

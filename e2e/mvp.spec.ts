@@ -225,7 +225,7 @@ test.describe
       await createMemberRole(page);
       await issueUser(page, {
         email: member.email,
-        name: "代理 花子",
+        name: "代理 美穂",
         role: "MVP判断記録E2E",
         password: member.password,
       });
@@ -287,7 +287,7 @@ test.describe
       ).toBeVisible();
       await page.getByRole("tab", { name: "組織の相談" }).click();
       await expect(
-        consultationRow.getByText("代理 花子", { exact: true }),
+        consultationRow.getByText("代理 美穂", { exact: true }),
       ).toBeVisible();
       await page.getByRole("link", { name: "判断の事例" }).first().click();
       await page
