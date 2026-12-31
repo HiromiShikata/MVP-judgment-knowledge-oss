@@ -10,8 +10,12 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 7
+    env:
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -31,13 +35,19 @@ jobs:
           - name: build storybook
             run: pnpm build-storybook
           - name: test
-            run: pnpm test
+            run: |
+              scope=$(bash scripts/ci-affected-tests.sh unit)
+              if [ "$scope" = all ]; then pnpm test; else pnpm exec vitest run --changed "$CI_BASE_REF"; fi
 
   e2e-screens-mvp:
     runs-on: ubuntu-latest
     timeout-minutes: 7
+    env:
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -61,7 +71,8 @@ jobs:
         run: |
           files="e2e/screens.spec.ts e2e/mvp.spec.ts"
           for f in $files; do test -f "$f" || { echo "missing spec: $f" >&2; exit 1; }; done
-          pnpm exec playwright test $files
+          selected=$(bash scripts/ci-affected-tests.sh e2e $files)
+          if [ -n "$selected" ]; then pnpm exec playwright test $selected; else echo "no affected e2e specs"; fi
 
   e2e-other-specs:
     strategy:
@@ -70,8 +81,12 @@ jobs:
         group: [records, rest]
     runs-on: ubuntu-latest
     timeout-minutes: 7
+    env:
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -100,4 +115,5 @@ jobs:
           files="$records"
           if [ "$GROUP" = rest ]; then files=$(ls e2e/*.spec.ts | grep -vxF "$(printf '%s\n' $records e2e/screens.spec.ts e2e/mvp.spec.ts)"); fi
           test -n "$files" || { echo "no e2e spec files found for group: $GROUP" >&2; exit 1; }
-          pnpm exec playwright test $files
+          selected=$(bash scripts/ci-affected-tests.sh e2e $files)
+          if [ -n "$selected" ]; then pnpm exec playwright test $selected; else echo "no affected e2e specs for group: $GROUP"; fi
