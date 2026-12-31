@@ -16,6 +16,9 @@ const png = Buffer.from(
   "base64",
 );
 const csv = Buffer.from("x,y\n1,2\n2,3\n", "utf8");
+const seedCases = JSON.parse(
+  readFileSync("data/seed/judgment-cases.json", "utf8"),
+) as { decision: string }[];
 
 async function signInAsSuperAdmin(page: Page) {
   await page.goto("/login");
@@ -461,8 +464,7 @@ test("C4 selected consultation files show separated name and size without overfl
 test("C5 judgment case dates are displayed in list and detail", async ({
   page,
 }) => {
-  const seededDecision =
-    "配列参照は多対多の関係として描画し、配列印のない参照の表示は変更しないものとして扱う。";
+  const seededDecision = seedCases[0].decision;
   await signInAsSuperAdmin(page);
   await navigateToScreen(page, "判断の事例");
   const listResponse = page.waitForResponse((response) => {

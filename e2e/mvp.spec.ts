@@ -39,6 +39,7 @@ const targetCase = seedCases.find((item) =>
 if (!targetCase) throw new Error("no seed case for the target situation");
 const firstSituation = targetCase.situation;
 const firstDecision = targetCase.decision;
+const recordedDecision = "保守中は保存済みパッケージを使い、未保存分は後で取得する。";
 const firstDocument = targetCase.sourceTitle;
 const caseCount = seedCases.length;
 const criterionCount = new Set(seedCases.flatMap((item) => item.criteria)).size;
@@ -256,10 +257,10 @@ test.describe
       ).toBeVisible();
       await page
         .getByRole("textbox", { name: "判断", exact: true })
-        .fill("高精度地図の情報を使って判断する");
+        .fill(recordedDecision);
       await page
         .getByRole("textbox", { name: "理由", exact: true })
-        .fill("検知範囲外の道路形状まで考慮できるため");
+        .fill("一時停止中も検証を継続できるため。");
       await page
         .getByRole("region", { name: "判断の記録" })
         .getByRole("combobox", { name: "組織" })
@@ -297,11 +298,11 @@ test.describe
       await expect(
         page
           .locator(".cards.cols2 > *")
-          .filter({ hasText: "高精度地図の情報を使って判断する" }),
+          .filter({ hasText: recordedDecision }),
       ).toHaveCount(1);
       await page.getByLabel("組織").selectOption({ label: "組織: すべて" });
       await expect(
-        page.getByText("高精度地図の情報を使って判断する", { exact: true }),
+        page.getByText(recordedDecision, { exact: true }),
       ).toBeVisible();
     });
 

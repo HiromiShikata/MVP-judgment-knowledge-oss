@@ -165,10 +165,7 @@ test("redirects when the users list request receives 401", async ({ page }) => {
   ).toBeVisible();
   await page.locator(".user-list-table").waitFor();
   await page.context().clearCookies();
-  await page.route("**/api/users?q=*", async (route) => {
-    await page.evaluate(() => window.history.replaceState(null, "", "/users"));
-    await route.continue();
-  });
+  await page.route("**/api/users?q=*", (route) => route.continue());
   const response = page.waitForResponse(
     (value) =>
       new URL(value.url()).pathname === "/api/users" && value.status() === 401,

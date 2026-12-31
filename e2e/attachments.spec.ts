@@ -259,7 +259,9 @@ test.describe("consultation attachments", () => {
   }) => {
     await signInAsTenantOwner(page);
     await openConsultationForm(page);
-    await page.getByRole("textbox", { name: "状況" }).fill("URL");
+    await page
+      .getByRole("textbox", { name: "状況" })
+      .fill("CI の依存取得がレジストリの計画保守時間に拒否された。");
     await setAttachmentFiles(page);
     const created = page.waitForResponse(
       (response) =>
