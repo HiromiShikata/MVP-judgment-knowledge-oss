@@ -35,7 +35,7 @@ import {
 } from "./adapter/presentation/consultSubmit";
 import {
   DocumentDetailHeader,
-  isHttpsSourceUrl,
+  DocumentSourceLink,
 } from "./adapter/presentation/documentDetailHeader";
 import { DocumentExtractionControl } from "./adapter/presentation/documentExtractionControl";
 import { DocumentExtractionNotice } from "./adapter/presentation/documentExtractionNotice";
@@ -1963,13 +1963,7 @@ export function DocumentsPage() {
             .map((item) => [
               item.title,
               repositoryName(item.url),
-              isHttpsSourceUrl(item.url) ? (
-                <a className="link" href={item.url}>
-                  原文を開く
-                </a>
-              ) : (
-                "—"
-              ),
+              <DocumentSourceLink url={item.url} />,
               extractionEnabled ? (
                 <>
                   <div>

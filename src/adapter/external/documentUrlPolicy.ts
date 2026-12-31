@@ -34,10 +34,10 @@ export function validateDocumentUrl(value: string): void {
     throw new Error("Document URL not allowed: private host");
 }
 
-export function isDocumentUrlAllowed(value: string): boolean {
+export function isWebDocumentUrl(value: string): boolean {
   try {
-    validateDocumentUrl(value);
-    return true;
+    const { protocol } = new URL(value);
+    return protocol === "https:" || protocol === "http:";
   } catch {
     return false;
   }

@@ -17,7 +17,7 @@ import {
 } from "../../../domain/usecase/sessionAuth.js";
 import { sessionGet } from "../../../domain/usecase/sessionGet.js";
 import { AiDailyLimitExceededError } from "../../external/AiDailyLimitExceededError.js";
-import { isDocumentUrlAllowed } from "../../external/documentUrlPolicy.js";
+import { isWebDocumentUrl } from "../../external/documentUrlPolicy.js";
 import { errorName } from "../../external/WorkersAiDocumentExtractionAdapter.js";
 import { csvImportRoutes } from "./csvImportRoutes.js";
 import { googleLoginRoutes } from "./googleLoginRoutes.js";
@@ -1002,7 +1002,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     }
     if (!title || (!url && !bytes))
       return json(c, { error: "Bad Request" }, 400);
-    if (url && !isDocumentUrlAllowed(url))
+    if (url && !isWebDocumentUrl(url))
       return json(c, { error: "Bad Request" }, 400);
     const document = {
       id: `document-${crypto.randomUUID()}`,
