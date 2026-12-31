@@ -63,7 +63,6 @@ export const buildAccessTeardownSql = (
         `(${toSqlLiteral(user)},${toSqlLiteral(roles[index] as string)})`,
     )
     .join(",");
-  // Record teardown has already removed non-seed organizations when no list is supplied.
   const organizations = keptOrganizationIds
     ? keptOrganizationIds.map(toSqlLiteral).join(",") || "NULL"
     : `SELECT id FROM organization WHERE tenant_id=${tenant}`;
