@@ -133,6 +133,7 @@ describe("ci-affected-tests.sh", () => {
         testCase.candidates,
         testCase.baseRef ?? repository.baseRef,
       );
+      expect(result.status).not.toBe(127);
       expect(result.status).not.toBe(0);
     } finally {
       rmSync(repository.path, { recursive: true, force: true });
