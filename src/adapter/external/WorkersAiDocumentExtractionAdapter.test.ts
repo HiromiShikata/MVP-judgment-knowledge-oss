@@ -223,61 +223,67 @@ describe("WorkersAiDocumentExtractionAdapter", () => {
     expect(request.messages[1]?.content).toContain("重要な引用");
   });
 
-  it("fetches PDF and HTML URLs with the required source normalization", async () => {
-    const cases = [
-      {
-        name: "PDF URL",
-        contentType: "application/pdf; charset=binary",
-        body: new Uint8Array([3, 4]),
-        expectedMarkdown: true,
-      },
-      {
-        name: "HTML URL",
-        contentType: "text/html",
-        body: "<html><style>.x{}</style><script>drop()</script><p>重要な引用</p></html>",
-        expectedMarkdown: false,
-      },
-      {
-        name: "plain text URL",
-        contentType: "text/plain",
-        body: "重要な引用",
-        expectedMarkdown: false,
-      },
-    ];
+  it.each(["https", "http"])(
+    "fetches PDF and HTML %s URLs with the required source normalization",
+    async (scheme) => {
+      const cases = [
+        {
+          name: "PDF URL",
+          contentType: "application/pdf; charset=binary",
+          body: new Uint8Array([3, 4]),
+          expectedMarkdown: true,
+        },
+        {
+          name: "HTML URL",
+          contentType: "text/html",
+          body: "<html><style>.x{}</style><script>drop()</script><p>重要な引用</p></html>",
+          expectedMarkdown: false,
+        },
+        {
+          name: "plain text URL",
+          contentType: "text/plain",
+          body: "重要な引用",
+          expectedMarkdown: false,
+        },
+      ];
 
-    for (const testCase of cases) {
-      const response = new Response(testCase.body, {
-        status: 200,
-        headers: { "content-type": testCase.contentType },
-      });
-      const fetch = vi.fn().mockResolvedValue(response);
-      const { adapter, toMarkdown, run } = createAdapter(
-        JSON.stringify({ cases: [validCase] }),
-        { fetch },
-      );
+      for (const testCase of cases) {
+        const response = new Response(testCase.body, {
+          status: 200,
+          headers: { "content-type": testCase.contentType },
+        });
+        const fetch = vi.fn().mockResolvedValue(response);
+        const { adapter, toMarkdown, run } = createAdapter(
+          JSON.stringify({ cases: [validCase] }),
+          { fetch },
+        );
 
-      await adapter.extractJudgmentCases({
-        title: testCase.name,
-        source: { kind: "url", url: "https://example.test/source" },
-      });
-      expect(fetch.mock.calls[0]?.[0]).toBe("https://example.test/source");
-      expect(toMarkdown).toHaveBeenCalledTimes(
-        testCase.expectedMarkdown ? 1 : 0,
-      );
-      expect(run.mock.calls[0]?.[1]).toEqual(
-        expect.objectContaining({
-          messages: expect.arrayContaining([
-            expect.objectContaining({
-              content: expect.stringContaining("重要な引用"),
-            }),
-          ]),
-        }),
-      );
-    }
-  });
+        await adapter.extractJudgmentCases({
+          title: testCase.name,
+          source: { kind: "url", url: `${scheme}://example.test/source` },
+        });
+        expect(fetch.mock.calls[0]?.[0]).toBe(
+          `${scheme}://example.test/source`,
+        );
+        expect(toMarkdown).toHaveBeenCalledTimes(
+          testCase.expectedMarkdown ? 1 : 0,
+        );
+        expect(run.mock.calls[0]?.[1]).toEqual(
+          expect.objectContaining({
+            messages: expect.arrayContaining([
+              expect.objectContaining({
+                content: expect.stringContaining("重要な引用"),
+              }),
+            ]),
+          }),
+        );
+      }
+    },
+  );
 
   it.each([
-    "http://example.test/a",
+    "http://localhost/",
+    "http://10.0.0.1/",
     "ftp://example.test/a",
     "file:///etc/passwd",
     "https://localhost/a",
@@ -396,23 +402,73 @@ describe("WorkersAiDocumentExtractionAdapter", () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
-  it.each(["content-length", "streamed body"])(
-    "rejects a document exceeding 10 MiB via %s",
-    async (kind) => {
-      const response =
-        kind === "content-length"
-          ? new Response("small", { headers: { "content-length": "10485761" } })
-          : new Response(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]));
-      const fetch = vi.fn().mockResolvedValue(response);
-      const { adapter } = createAdapter(JSON.stringify({ cases: [] }), {
-        fetch,
-      });
-      await expect(
-        adapter.extractJudgmentCases({
-          title: "資料",
-          source: { kind: "url", url: "https://example.test/source" },
-        }),
-      ).rejects.toThrow(/too large/i);
+  it.each([
+    ["https", "content-length"],
+    ["https", "streamed body"],
+    ["http", "content-length"],
+    ["http", "streamed body"],
+  ])("rejects a %s document exceeding 10 MiB via %s", async (scheme, kind) => {
+    const response =
+      kind === "content-length"
+        ? new Response("small", { headers: { "content-length": "10485761" } })
+        : new Response(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]));
+    const fetch = vi.fn().mockResolvedValue(response);
+    const { adapter } = createAdapter(JSON.stringify({ cases: [] }), {
+      fetch,
+    });
+    await expect(
+      adapter.extractJudgmentCases({
+        title: "資料",
+        source: { kind: "url", url: `${scheme}://example.test/source` },
+      }),
+    ).rejects.toThrow(/too large/i);
+  });
+
+  it.each(["https", "http"])(
+    "aborts a slow %s document fetch",
+    async (scheme) => {
+      vi.useFakeTimers();
+      const timeout = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation((milliseconds) => {
+          const controller = new AbortController();
+          setTimeout(() => controller.abort(), milliseconds);
+          return controller.signal;
+        });
+      try {
+        const fetch = vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new Error("fetch aborted")),
+              );
+            }),
+        );
+        const { adapter } = createAdapter(JSON.stringify({ cases: [] }), {
+          fetch,
+        });
+        const result = adapter.extractJudgmentCases({
+          title: "Sample document",
+          source: { kind: "url", url: `${scheme}://example.test/source` },
+        });
+        // Attach a handler immediately, but do not await the pending fetch.
+        void result.catch(() => {});
+        await Promise.resolve();
+        if (fetch.mock.calls.length === 0) await result;
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(timeout).toHaveBeenCalledWith(15000);
+        const signal = fetch.mock.calls[0]?.[1]?.signal;
+        expect(signal).toBeInstanceOf(AbortSignal);
+        expect(signal?.aborted).toBe(false);
+        vi.advanceTimersByTime(14999);
+        expect(signal?.aborted).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(signal?.aborted).toBe(true);
+        await expect(result).rejects.toThrow("fetch aborted");
+      } finally {
+        timeout.mockRestore();
+        vi.useRealTimers();
+      }
     },
   );
 

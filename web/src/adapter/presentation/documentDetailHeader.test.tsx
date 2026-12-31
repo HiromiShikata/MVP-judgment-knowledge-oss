@@ -1,10 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-  DocumentDetailHeader,
-  DocumentSourceLink,
-  isWebSourceUrl,
-} from "./documentDetailHeader";
+import { DocumentDetailHeader, isWebSourceUrl } from "./documentDetailHeader";
 
 const unsafeUrls = [
   "javascript:alert(1)",
@@ -29,24 +25,7 @@ describe("DocumentDetailHeader source link", () => {
       <DocumentDetailHeader title="Sample document" url={url} />,
     );
     expect(markup).toContain(`href="${url}"`);
-  });
-});
-
-describe("DocumentSourceLink list cell", () => {
-  it.each(unsafeUrls.concat(["", null as unknown as string]))(
-    "renders the placeholder without a link for %s",
-    (url) => {
-      const markup = renderToStaticMarkup(<DocumentSourceLink url={url} />);
-      expect(markup).not.toContain("href=");
-      expect(markup).toContain("—");
-    },
-  );
-
-  it("renders the source link for a web URL", () => {
-    const markup = renderToStaticMarkup(
-      <DocumentSourceLink url="https://example.test/document.pdf" />,
-    );
-    expect(markup).toContain('href="https://example.test/document.pdf"');
+    expect(markup).toContain("原文を開く");
   });
 });
 

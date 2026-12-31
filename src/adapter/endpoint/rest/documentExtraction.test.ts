@@ -1383,22 +1383,30 @@ describe("document extraction", () => {
 });
 
 describe("document registration URL scheme", () => {
-  it.each(["javascript:alert(1)", "data:text/html,<script>alert(1)</script>"])(
-    "rejects a document URL that is not a web URL: %s",
-    async (url) => {
-      const { app } = await createApiFixture();
-      const owner = await loginAs(
-        app,
-        "admin@example.com",
-        "correct-password-123",
-      );
-      const response = await call(app, owner, "POST", "/api/documents", {
-        title: "不正な資料",
-        url,
-      });
-      expect(response.status).toBe(400);
-    },
-  );
+  it.each([
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "ftp://example.test/a",
+    "file:///example",
+  ])("accepts and stores a document URL: %s", async (url) => {
+    const { app, dependencies } = await createApiFixture();
+    const owner = await loginAs(
+      app,
+      "admin@example.com",
+      "correct-password-123",
+    );
+    const response = await call(app, owner, "POST", "/api/documents", {
+      title: "Sample document",
+      url,
+    });
+    expect(response.status).toBe(201);
+    const document = (await response.json()) as { id: string };
+    const saved = await dependencies.documentRepository.findDocumentById(
+      "tenant-a",
+      document.id,
+    );
+    expect(saved?.url).toBe(url);
+  });
 
   it("accepts an http document URL", async () => {
     const { app } = await createApiFixture();
