@@ -10,7 +10,7 @@ export function DocumentDetailHeader({
   return (
     <Card>
       <h2>{title}</h2>
-      {url && (
+      {url?.startsWith("https://") && (
         <a className="link" href={url}>
           原文を開く
         </a>

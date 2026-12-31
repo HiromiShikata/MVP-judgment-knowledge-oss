@@ -1381,3 +1381,23 @@ describe("document extraction", () => {
     expect(savedDocument?.status).toBe("registered");
   });
 });
+
+describe("document registration URL scheme", () => {
+  it.each([
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "http://example.test/document.pdf",
+  ])("rejects a document URL that is not https: %s", async (url) => {
+    const { app } = await createApiFixture();
+    const owner = await loginAs(
+      app,
+      "admin@example.com",
+      "correct-password-123",
+    );
+    const response = await call(app, owner, "POST", "/api/documents", {
+      title: "不正な資料",
+      url,
+    });
+    expect(response.status).toBe(400);
+  });
+});
