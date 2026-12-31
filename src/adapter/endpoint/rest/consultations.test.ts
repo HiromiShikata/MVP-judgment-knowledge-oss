@@ -7,8 +7,8 @@ import {
   seedJudgmentCases,
 } from "./testSupport/apiFixture.js";
 
-const primaryOrganization = "eslint-plugin-no-new-date";
-const secondaryOrganization = "gh-project-issue-opener-app";
+const primaryOrganization = "sample-lint-rules";
+const secondaryOrganization = "sample-task-viewer-app";
 const situationsOf = (organization: string) =>
   seedJudgmentCases
     .filter((item) => item.organization === organization)

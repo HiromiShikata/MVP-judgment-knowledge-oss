@@ -31,7 +31,7 @@ const seedCases: SeedCase[] = JSON.parse(
     "utf8",
   ),
 );
-const organizationName = "meeting-voice-input-android";
+const organizationName = "sample-voice-memo-app";
 const dedicatedOrganizationName = "MVP記録組織E2E";
 const targetCase = seedCases.find((item) =>
   item.situation.startsWith("CI の依存取得"),
@@ -171,7 +171,7 @@ test.describe
     }) => {
       await signInAsTenantOwner(page);
       await expect(
-        page.getByText("所有者 海野制作", { exact: true }),
+        page.getByText("所有者 架空", { exact: true }),
       ).toBeVisible();
       const caseCountLink = page.getByRole("link", {
         name: /^判断の事例 \d+$/,
@@ -225,7 +225,7 @@ test.describe
       await createMemberRole(page);
       await issueUser(page, {
         email: member.email,
-        name: "代理 美穂",
+        name: "代理 花子",
         role: "MVP判断記録E2E",
         password: member.password,
       });
@@ -287,7 +287,7 @@ test.describe
       ).toBeVisible();
       await page.getByRole("tab", { name: "組織の相談" }).click();
       await expect(
-        consultationRow.getByText("代理 美穂", { exact: true }),
+        consultationRow.getByText("代理 花子", { exact: true }),
       ).toBeVisible();
       await page.getByRole("link", { name: "判断の事例" }).first().click();
       await page

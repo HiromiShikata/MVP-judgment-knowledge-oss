@@ -108,7 +108,7 @@ describe("administration REST API", () => {
     );
     const organizations = await call(app, cookie, "GET", "/api/organizations");
     const organization = (await organizations.json()).items.find(
-      (item: { name: string }) => item.name === "eslint-plugin-no-new-date",
+      (item: { name: string }) => item.name === "sample-lint-rules",
     );
     const created = await call(app, cookie, "POST", "/api/users", {
       email: "new-user@example.com",
@@ -391,7 +391,7 @@ describe("administration REST API", () => {
     const { app } = await createApiFixture();
     const cookie = await login(app);
     const content =
-      'name\r\neslint-plugin-no-new-date\r\n新CSV組織\r\n新CSV組織\r\n"引用,組織"\r\n';
+      'name\r\nsample-lint-rules\r\n新CSV組織\r\n新CSV組織\r\n"引用,組織"\r\n';
     const response = await call(app, cookie, "POST", "/api/csv-imports", {
       kind: "organizations",
       content: `\uFEFF${content}`,
@@ -411,7 +411,7 @@ describe("administration REST API", () => {
     const { app } = await createApiFixture();
     const cookie = await login(app);
     const content =
-      "email,name,roles,organizations,viewableOrganizations\r\nnew-csv@example.com,CSV利用者,Owner,eslint-plugin-no-new-date,eslint-plugin-no-new-date\r\nnew-csv@example.com,更新CSV利用者,Owner,eslint-plugin-no-new-date;gh-project-issue-opener-app,eslint-plugin-no-new-date\r\nnew-csv@example.com,更新CSV利用者,Owner,eslint-plugin-no-new-date;gh-project-issue-opener-app,eslint-plugin-no-new-date\r\nbad-csv@example.com,不正利用者,UnknownRole,eslint-plugin-no-new-date,eslint-plugin-no-new-date\r\n";
+      "email,name,roles,organizations,viewableOrganizations\r\nnew-csv@example.com,CSV利用者,Owner,sample-lint-rules,sample-lint-rules\r\nnew-csv@example.com,更新CSV利用者,Owner,sample-lint-rules;sample-task-viewer-app,sample-lint-rules\r\nnew-csv@example.com,更新CSV利用者,Owner,sample-lint-rules;sample-task-viewer-app,sample-lint-rules\r\nbad-csv@example.com,不正利用者,UnknownRole,sample-lint-rules,sample-lint-rules\r\n";
     const response = await call(app, cookie, "POST", "/api/csv-imports", {
       kind: "users",
       content,

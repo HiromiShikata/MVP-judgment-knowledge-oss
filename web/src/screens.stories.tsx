@@ -53,7 +53,7 @@ export const Table: Story = {
   render: () => (
     <ListTable
       headers={["組織", "事例数(件)"]}
-      rows={[["entity-relation-diagram-from-ast", "24"]]}
+      rows={[["sample-diagram-tool", "24"]]}
     />
   ),
 };
@@ -85,7 +85,7 @@ export const SimilarCase: Story = {
           similarity: "検証経路を保って起動条件を絞る点が同じ。",
           decidedOn: "2026-12-05",
           deciders: [
-            { name: "管理者", organizationName: "gh-project-issue-opener-app" },
+            { name: "管理者", organizationName: "sample-task-viewer-app" },
           ],
           criteria: [{ id: "criterion-efficiency", name: "影響範囲" }],
           citation: {
@@ -94,7 +94,7 @@ export const SimilarCase: Story = {
             page: 1,
             quote:
               "Feature branches are validated by the pull request workflow.",
-            url: "https://github.com/HiromiShikata/gh-project-issue-opener-app/pull/490",
+            url: "https://example.com/kakuu-kobo/sample-task-viewer-app/pull/490",
           },
           createdAt: "2026-12-05",
         }}

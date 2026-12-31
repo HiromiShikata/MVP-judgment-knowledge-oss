@@ -73,8 +73,8 @@ describe("GET /api/judgment-cases list shaping", () => {
       },
       deciders: [
         {
-          name: "entity-relation-diagram-from-ast",
-          organizationName: "entity-relation-diagram-from-ast",
+          name: "sample-diagram-tool",
+          organizationName: "sample-diagram-tool",
         },
       ],
     });

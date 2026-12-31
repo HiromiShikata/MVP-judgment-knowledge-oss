@@ -170,10 +170,10 @@ for (const viewport of [
       await signInAsSuperAdmin(page);
       const banner = page.getByRole("banner");
       await expect(
-        banner.getByText("所有者 海野制作", { exact: true }),
+        banner.getByText("所有者 架空", { exact: true }),
       ).toHaveCount(0);
       await expect(
-        banner.getByText("管理者 海野制作", { exact: true }),
+        banner.getByText("管理者 架空", { exact: true }),
       ).toHaveCount(1);
     });
 

@@ -6,7 +6,7 @@ import {
   loginAs,
 } from "./testSupport/apiFixture.js";
 
-const organization = "eslint-plugin-no-new-date";
+const organization = "sample-lint-rules";
 const permissions = ["consult", "recordJudgment", "viewJudgmentCases"];
 
 const createConsultationUser = async (
@@ -120,7 +120,7 @@ describe("consultation attachment REST API", () => {
     const cookie = await createUserWithPermissions(fixture.app, adminCookie, {
       email: `all-organizations-${crypto.randomUUID()}@example.com`,
       permissions: ["consult"],
-      viewableOrganizationNames: [organization, "gh-project-issue-opener-app"],
+      viewableOrganizationNames: [organization, "sample-task-viewer-app"],
       organizationNames: [organization],
     });
     const situation = "URL を含む相談";
@@ -414,8 +414,8 @@ describe("consultation attachment REST API", () => {
     const other = await createUserWithPermissions(app, adminCookie, {
       email: `outside-${crypto.randomUUID()}@example.com`,
       permissions: ["consult"],
-      viewableOrganizationNames: ["gh-project-issue-opener-app"],
-      organizationNames: ["gh-project-issue-opener-app"],
+      viewableOrganizationNames: ["sample-task-viewer-app"],
+      organizationNames: ["sample-task-viewer-app"],
     });
     expect(
       (await call(app, other, "GET", body.attachments[0].url)).status,
@@ -529,8 +529,8 @@ describe("consultation attachment REST API", () => {
     const outside = await createUserWithPermissions(app, adminCookie, {
       email: `outside-case-${crypto.randomUUID()}@example.com`,
       permissions: ["viewJudgmentCases"],
-      viewableOrganizationNames: ["gh-project-issue-opener-app"],
-      organizationNames: ["gh-project-issue-opener-app"],
+      viewableOrganizationNames: ["sample-task-viewer-app"],
+      organizationNames: ["sample-task-viewer-app"],
     });
     const outsideResponse = await call(
       app,

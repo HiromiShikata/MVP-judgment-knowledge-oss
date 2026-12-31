@@ -5,9 +5,9 @@ import { bootstrapTenant } from "./bootstrapTenant.js";
 
 const seedJudgmentCases: SeedJudgmentCaseFile[] = [
   {
-    organization: "graphql-generator-from-entity-definitions",
+    organization: "sample-schema-generator",
     sourceTitle: "feat: example change",
-    sourceUrl: "https://example.test/pull/1",
+    sourceUrl: "https://example.com/kakuu-kobo/sample-schema-generator/pull/1",
     date: "2026-12-01",
     situation: "入力の形式が変わった。",
     decision: "変換の結果を検証してから出力する。",
@@ -22,16 +22,16 @@ describe("bootstrapTenant owner user", () => {
     const dependencies = createInMemoryDependencies();
     await bootstrapTenant(dependencies, {
       tenantId: "tenant-a",
-      tenantName: "海野制作株式会社",
+      tenantName: "架空工房株式会社",
       loginMethods: ["password"],
       superAdmin: {
         email: "admin@example.test",
-        name: "管理者 海野制作",
+        name: "管理者 架空",
         password: "test-password-123",
       },
       ownerUser: {
         email: "owner@example.test",
-        name: "所有者 海野制作",
+        name: "所有者 架空",
         password: "test-password-123",
       },
       seedJudgmentCases,
@@ -39,7 +39,7 @@ describe("bootstrapTenant owner user", () => {
     const organization =
       await dependencies.organizationRepository.findOrganizationByName(
         "tenant-a",
-        "graphql-generator-from-entity-definitions",
+        "sample-schema-generator",
       );
     const owner =
       await dependencies.userRepository.findUserByEmail("owner@example.test");
@@ -55,11 +55,11 @@ describe("bootstrapTenant owner user", () => {
     const dependencies = createInMemoryDependencies();
     await bootstrapTenant(dependencies, {
       tenantId: "tenant-b",
-      tenantName: "海野制作株式会社",
+      tenantName: "架空工房株式会社",
       loginMethods: ["password"],
       superAdmin: {
         email: "admin@example.test",
-        name: "管理者 海野制作",
+        name: "管理者 架空",
         password: "test-password-123",
       },
       seedJudgmentCases,
