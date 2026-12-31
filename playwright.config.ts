@@ -24,6 +24,8 @@ export default defineConfig({
       command: "pnpm run e2e:server",
       url: `http://127.0.0.1:${port}/login`,
       reuseExistingServer: false,
+      stdout: "pipe",
+      stderr: "pipe",
       env: {
         E2E_PORT: String(port),
         E2E_PERSIST_DIR: persistDir,
@@ -40,6 +42,8 @@ export default defineConfig({
             command: "pnpm run e2e:server",
             url: `http://127.0.0.1:${flagOffPort}/login`,
             reuseExistingServer: false,
+            stdout: "pipe",
+            stderr: "pipe",
             env: {
               E2E_PORT: String(flagOffPort),
               E2E_PERSIST_DIR: flagOffPersistDir,
@@ -70,6 +74,8 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     browserName: "chromium",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
     baseURL: `http://127.0.0.1:${port}`,
   },
 });

@@ -115,6 +115,7 @@ jobs:
           GROUP: ${{ matrix.group }}
           E2E_FLAG_OFF_SERVER: ${{ matrix.group == 'flag-off' && '1' || '0' }}
         run: |
+          set -o pipefail
           records="e2e/acceptance-criteria.spec.ts e2e/display-alignment.spec.ts e2e/judgment-record-membership.spec.ts"
           extraction="e2e/document-extraction.spec.ts"
           flagoff="e2e/flag-off.spec.ts"
@@ -125,4 +126,15 @@ jobs:
           if [ "$GROUP" = rest ]; then files=$(ls e2e/*.spec.ts | grep -vxF "$(printf '%s\n' $records $extraction $flagoff e2e/screens.spec.ts e2e/mvp.spec.ts)"); fi
           test -n "$files" || { echo "no e2e spec files found for group: $GROUP" >&2; exit 1; }
           selected=$(bash scripts/ci-affected-tests.sh e2e $files)
-          if [ -n "$selected" ]; then pnpm exec playwright test $selected; else echo "no affected e2e specs for group: $GROUP"; fi
+          mkdir -p e2e-output
+          if [ -n "$selected" ]; then pnpm exec playwright test $selected | tee e2e-output/playwright-output.log; else echo "no affected e2e specs for group: $GROUP"; fi
+      - name: upload e2e failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-failure-${{ matrix.group }}
+          path: |
+            test-results/
+            e2e-output/
+          retention-days: 7
+          if-no-files-found: warn
