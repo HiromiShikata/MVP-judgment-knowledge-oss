@@ -33,7 +33,10 @@ import {
   ConsultSubmitButton,
   consultationFailureMessage,
 } from "./adapter/presentation/consultSubmit";
-import { DocumentDetailHeader } from "./adapter/presentation/documentDetailHeader";
+import {
+  DocumentDetailHeader,
+  isHttpsSourceUrl,
+} from "./adapter/presentation/documentDetailHeader";
 import { DocumentExtractionControl } from "./adapter/presentation/documentExtractionControl";
 import { DocumentExtractionNotice } from "./adapter/presentation/documentExtractionNotice";
 import {
@@ -1960,7 +1963,7 @@ export function DocumentsPage() {
             .map((item) => [
               item.title,
               repositoryName(item.url),
-              item.url ? (
+              isHttpsSourceUrl(item.url) ? (
                 <a className="link" href={item.url}>
                   原文を開く
                 </a>

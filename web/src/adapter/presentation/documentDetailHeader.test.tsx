@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DocumentDetailHeader } from "./documentDetailHeader";
+import { DocumentDetailHeader, isHttpsSourceUrl } from "./documentDetailHeader";
 
 describe("DocumentDetailHeader source link", () => {
   it.each([
@@ -23,5 +23,18 @@ describe("DocumentDetailHeader source link", () => {
       />,
     );
     expect(markup).toContain('href="https://example.test/document.pdf"');
+  });
+});
+
+describe("isHttpsSourceUrl", () => {
+  it.each([
+    { url: null, expected: false },
+    { url: "", expected: false },
+    { url: "javascript:alert(1)", expected: false },
+    { url: "data:text/html,<script>alert(1)</script>", expected: false },
+    { url: "http://example.test/document.pdf", expected: false },
+    { url: "https://example.test/document.pdf", expected: true },
+  ])("returns $expected for $url", ({ url, expected }) => {
+    expect(isHttpsSourceUrl(url)).toBe(expected);
   });
 });
