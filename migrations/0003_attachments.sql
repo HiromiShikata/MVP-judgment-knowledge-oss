@@ -1,0 +1,2 @@
+CREATE TABLE consultation_attachment (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), consultation_id TEXT NOT NULL REFERENCES consultation(id), judgment_case_id TEXT REFERENCES judgment_case(id), kind TEXT NOT NULL, file_name TEXT NOT NULL, media_type TEXT NOT NULL, byte_size INTEGER NOT NULL, storage_key TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX consultation_attachment_consultation_id ON consultation_attachment(consultation_id);

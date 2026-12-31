@@ -1,0 +1,19 @@
+name = "mvp-judgment-knowledge"
+main = "src/worker/index.ts"
+compatibility_date = "2026-12-26"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mvp-judgment-knowledge"
+database_id = "local-development"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "mvp-judgment-knowledge-documents"
+preview_bucket_name = "mvp-judgment-knowledge-documents-preview"
+
+[assets]
+directory = "web/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]

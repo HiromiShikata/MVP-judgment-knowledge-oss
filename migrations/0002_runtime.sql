@@ -1,0 +1,16 @@
+ALTER TABLE tenant ADD COLUMN login_methods TEXT NOT NULL DEFAULT '["password"]';
+ALTER TABLE tenant ADD COLUMN allowed_email_domain TEXT;
+ALTER TABLE document ADD COLUMN kind TEXT NOT NULL DEFAULT 'url';
+ALTER TABLE document ADD COLUMN status TEXT NOT NULL DEFAULT 'registered';
+ALTER TABLE document ADD COLUMN file_key TEXT;
+CREATE TABLE IF NOT EXISTS role (id TEXT PRIMARY KEY, tenant_id TEXT REFERENCES tenant(id), name TEXT NOT NULL, kind TEXT NOT NULL, permissions TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS user_account (id TEXT PRIMARY KEY, tenant_id TEXT REFERENCES tenant(id), email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password_hash TEXT NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS user_role (user_id TEXT NOT NULL REFERENCES user_account(id), role_id TEXT NOT NULL REFERENCES role(id), PRIMARY KEY(user_id, role_id));
+CREATE TABLE IF NOT EXISTS user_organization (user_id TEXT NOT NULL REFERENCES user_account(id), organization_id TEXT NOT NULL REFERENCES organization(id), PRIMARY KEY(user_id, organization_id));
+CREATE TABLE IF NOT EXISTS user_viewable_organization (user_id TEXT NOT NULL REFERENCES user_account(id), organization_id TEXT NOT NULL REFERENCES organization(id), PRIMARY KEY(user_id, organization_id));
+CREATE TABLE IF NOT EXISTS uploaded_file (document_id TEXT PRIMARY KEY REFERENCES document(id), bytes BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS session (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user_account(id), tenant_id TEXT REFERENCES tenant(id), expires_at TEXT NOT NULL);
+ALTER TABLE judgment_case ADD COLUMN status TEXT NOT NULL DEFAULT 'extracted';
+ALTER TABLE consultation ADD COLUMN asker_id TEXT REFERENCES user_account(id);
+ALTER TABLE consultation ADD COLUMN created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE consultation ADD COLUMN recorded_judgment_case_id TEXT REFERENCES judgment_case(id);

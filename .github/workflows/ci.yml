@@ -1,0 +1,123 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - parallel:
+          - name: typecheck
+            run: pnpm typecheck
+          - name: lint
+            run: pnpm lint
+      - name: contract
+        run: pnpm exec vitest run src/adapter/endpoint/rest/responseShapes.test.ts src/adapter/endpoint/rest/judgmentCaseResponseContract.test.ts
+      - parallel:
+          - name: build web
+            run: pnpm build
+          - name: build storybook
+            run: pnpm build-storybook
+          - name: test
+            run: |
+              scope=$(bash scripts/ci-affected-tests.sh unit)
+              if [ "$scope" = all ]; then pnpm test; else pnpm exec vitest run --changed "$CI_BASE_REF"; fi
+
+  e2e-screens-mvp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: cache playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - parallel:
+          - name: install chromium
+            run: pnpm exec playwright install --with-deps --only-shell chromium
+          - name: prepare e2e state (build, migrations, seed)
+            run: pnpm run e2e:prepare
+      - name: e2e screens and mvp
+        run: |
+          files="e2e/screens.spec.ts e2e/mvp.spec.ts"
+          for f in $files; do test -f "$f" || { echo "missing spec: $f" >&2; exit 1; }; done
+          selected=$(bash scripts/ci-affected-tests.sh e2e $files)
+          if [ -n "$selected" ]; then pnpm exec playwright test $selected; else echo "no affected e2e specs"; fi
+
+  e2e-other-specs:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [records, rest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      CI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: cache playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - parallel:
+          - name: install chromium
+            run: pnpm exec playwright install --with-deps --only-shell chromium
+          - name: prepare e2e state (build, migrations, seed)
+            run: pnpm run e2e:prepare
+      - name: e2e other specs (${{ matrix.group }})
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          records="e2e/acceptance-criteria.spec.ts e2e/display-alignment.spec.ts e2e/judgment-record-membership.spec.ts"
+          for f in $records; do test -f "$f" || { echo "missing records spec: $f" >&2; exit 1; }; done
+          files="$records"
+          if [ "$GROUP" = rest ]; then files=$(ls e2e/*.spec.ts | grep -vxF "$(printf '%s\n' $records e2e/screens.spec.ts e2e/mvp.spec.ts)"); fi
+          test -n "$files" || { echo "no e2e spec files found for group: $GROUP" >&2; exit 1; }
+          selected=$(bash scripts/ci-affected-tests.sh e2e $files)
+          if [ -n "$selected" ]; then pnpm exec playwright test $selected; else echo "no affected e2e specs for group: $GROUP"; fi
