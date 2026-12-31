@@ -1,4 +1,11 @@
 import type { SeedJudgmentCaseFile } from "../seed/SeedJudgmentCaseFile.js";
+import {
+  provisionOrganizationId,
+  seedCaseId,
+  seedCriterionId,
+  seedDeciderId,
+  seedDocumentId,
+} from "../seed/seedRecordIds.js";
 import type {
   AppDependencies,
   PermissionCode,
@@ -12,6 +19,7 @@ export const bootstrapTenant = async (
     superAdmin: { email: string; name: string; password: string };
     ownerUser?: { email: string; name: string; password: string };
     seedJudgmentCases: SeedJudgmentCaseFile[];
+    provisionOrganizationName?: string;
   },
 ): Promise<{ tenantId: string }> => {
   if ((await d.tenantRepository.findTenantById(input.tenantId)) !== null)
@@ -47,6 +55,25 @@ export const bootstrapTenant = async (
     permissions: ["manageTenants"],
     tenantId: null,
   });
+  let provisionedOrganizationId: string | null = null;
+  if (input.provisionOrganizationName !== undefined) {
+    let organization = await d.organizationRepository.findOrganizationByName(
+      input.tenantId,
+      input.provisionOrganizationName,
+    );
+    if (!organization) {
+      organization = {
+        id: provisionOrganizationId(
+          input.tenantId,
+          input.provisionOrganizationName,
+        ),
+        tenantId: input.tenantId,
+        name: input.provisionOrganizationName,
+      };
+      await d.organizationRepository.saveOrganization(organization);
+    }
+    provisionedOrganizationId = organization.id;
+  }
   await d.userRepository.saveUser({
     id: "user-superAdmin",
     email: input.superAdmin.email,
@@ -55,15 +82,19 @@ export const bootstrapTenant = async (
     status: "active",
     tenantId: null,
     roleIds: ["role-superAdmin"],
-    organizationIds: [],
-    viewableOrganizationIds: [],
+    organizationIds: provisionedOrganizationId
+      ? [provisionedOrganizationId]
+      : [],
+    viewableOrganizationIds: provisionedOrganizationId
+      ? [provisionedOrganizationId]
+      : [],
   });
   const organizationIds = new Set<string>();
   const documentIdsByUrl = new Map<string, string>();
   for (const [caseIndex, item] of input.seedJudgmentCases.entries()) {
     let documentId = documentIdsByUrl.get(item.sourceUrl);
     if (documentId === undefined) {
-      documentId = `document-${documentIdsByUrl.size + 1}`;
+      documentId = seedDocumentId(documentIdsByUrl.size + 1);
       documentIdsByUrl.set(item.sourceUrl, documentId);
       await d.documentRepository.saveDocument({
         id: documentId,
@@ -81,7 +112,7 @@ export const bootstrapTenant = async (
     );
     if (!org) {
       org = {
-        id: `org-${input.tenantId}-${item.organization}`,
+        id: provisionOrganizationId(input.tenantId, item.organization),
         tenantId: input.tenantId,
         name: item.organization,
       };
@@ -97,7 +128,7 @@ export const bootstrapTenant = async (
         );
       if (!criterion) {
         criterion = {
-          id: `criterion-${input.tenantId}-${name}`,
+          id: seedCriterionId(input.tenantId, name),
           tenantId: input.tenantId,
           name,
         };
@@ -106,7 +137,7 @@ export const bootstrapTenant = async (
       criterionIds.push(criterion.id);
     }
     await d.judgmentCaseRepository.saveJudgmentCase({
-      id: `case-${caseIndex + 1}`,
+      id: seedCaseId(caseIndex),
       tenantId: input.tenantId,
       situation: item.situation,
       decision: item.decision,
@@ -118,7 +149,7 @@ export const bootstrapTenant = async (
       criteriaIds: criterionIds,
       deciders: [
         {
-          id: `decider-${caseIndex + 1}`,
+          id: seedDeciderId(caseIndex),
           name: item.organization,
           organizationId: org.id,
         },
@@ -127,6 +158,9 @@ export const bootstrapTenant = async (
     });
   }
   if (input.ownerUser) {
+    const ownerViewableOrganizationIds = new Set(organizationIds);
+    if (provisionedOrganizationId !== null)
+      ownerViewableOrganizationIds.add(provisionedOrganizationId);
     await d.userRepository.saveUser({
       id: `user-owner-${input.tenantId}`,
       email: input.ownerUser.email,
@@ -135,8 +169,10 @@ export const bootstrapTenant = async (
       status: "active",
       tenantId: input.tenantId,
       roleIds: [owner.id],
-      organizationIds: [],
-      viewableOrganizationIds: [...organizationIds],
+      organizationIds: provisionedOrganizationId
+        ? [provisionedOrganizationId]
+        : [],
+      viewableOrganizationIds: [...ownerViewableOrganizationIds],
     });
   }
   return { tenantId: input.tenantId };

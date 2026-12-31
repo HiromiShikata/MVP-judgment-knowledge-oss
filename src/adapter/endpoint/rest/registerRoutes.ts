@@ -548,18 +548,27 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       const attachmentId = crypto.randomUUID();
       const storageKey = `attachments/${currentTenant.id}/${attachmentId}`;
       await d.fileStorage.putFile(storageKey, file.bytes);
-      await d.consultationAttachmentRepository.save({
-        id: attachmentId,
-        tenantId: currentTenant.id,
-        consultationId: item.id,
-        judgmentCaseId: null,
-        kind: result.kind,
-        fileName: file.fileName,
-        mediaType: result.mediaType,
-        byteSize: file.bytes.byteLength,
-        storageKey,
-        createdAt: new Date().toISOString(),
-      });
+      try {
+        await d.consultationAttachmentRepository.save({
+          id: attachmentId,
+          tenantId: currentTenant.id,
+          consultationId: item.id,
+          judgmentCaseId: null,
+          kind: result.kind,
+          fileName: file.fileName,
+          mediaType: result.mediaType,
+          byteSize: file.bytes.byteLength,
+          storageKey,
+          createdAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        try {
+          await d.fileStorage.deleteFile(storageKey);
+        } catch (cleanupError) {
+          console.error("Attachment cleanup failed:", errorName(cleanupError));
+        }
+        throw error;
+      }
     }
     return json(
       c,

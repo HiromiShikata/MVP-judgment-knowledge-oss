@@ -38,7 +38,7 @@ npx wrangler dev --local --persist-to "$PERSIST_DIR" --port 8799
 有効にするには、対象の D1 に次を実行します。`D1_DATABASE_NAME` には、対象環境のデプロイ構成で D1 データベースに付けた `database_name` を設定してから実行します（リポジトリ既定の `wrangler.toml` では `mvp-judgment-knowledge` です）。
 
 ```sh
-npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --command "INSERT INTO feature_flag (name, enabled) VALUES ('document_extraction', 1) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled"
+npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --config "$CONFIG_PATH" --command "INSERT INTO feature_flag (name, enabled) VALUES ('document_extraction', 1) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled"
 ```
 
 無効にするには `enabled` を 0 にして同じ `INSERT` を実行します。
@@ -76,4 +76,171 @@ E2E は一時 D1/R2 にシードを投入してから Wrangler を起動しま�
 
 ```sh
 E2E_PORT=8899 E2E_PASSWORD='12文字以上のローカル用パスワード' pnpm e2e
+```
+
+## Cloudflare resources and per-environment values
+
+The resources are a D1 database, a Worker, an R2 bucket, Assets and the Workers AI binding. Get the values for each environment from Cloudflare and replace the example values. For remote, `D1_DATABASE_ID` is the ID of the D1 database you created; for local, it is `local-development`. To use Anthropic instead, set `CONSULTATION_MATCHER=anthropic` and configure the `ANTHROPIC_API_KEY` secret.
+
+| Environment | Worker                  | D1 database              | D1 ID               | R2 bucket                  | matcher      |
+| ------ | ----------------------- | ------------------------ | ------------------- | -------------------------- | ------------ |
+| local  | `example-worker-local`  | `mvp-judgment-knowledge` | `local-development` | `example-documents-local`  | `none`       |
+| remote | `example-worker-remote` | `example-db-remote`      | `example-d1-id`     | `example-documents-remote` | `workers-ai` |
+
+## Cloudflare initial setup
+
+Run the following in order from the repository root. The remote resource creation and deploy steps are for the operator only.
+
+### 1. rendered Wrangler config
+
+```sh
+PERSIST_DIR="$PWD/.tmp/example-persist"
+CONFIG_PATH="$PWD/.tmp/example-wrangler.toml"
+mkdir -p "$PERSIST_DIR" "$(dirname "$CONFIG_PATH")"
+WORKER_NAME='example-worker-local'
+D1_DATABASE_NAME='mvp-judgment-knowledge'
+D1_DATABASE_ID='local-development'
+R2_BUCKET_NAME='example-documents-local'
+R2_PREVIEW_BUCKET_NAME='example-documents-preview'
+CONSULTATION_MATCHER='none'
+WORKER_NAME="$WORKER_NAME" D1_DATABASE_NAME="$D1_DATABASE_NAME" D1_DATABASE_ID="$D1_DATABASE_ID" R2_BUCKET_NAME="$R2_BUCKET_NAME" R2_PREVIEW_BUCKET_NAME="$R2_PREVIEW_BUCKET_NAME" CONSULTATION_MATCHER="$CONSULTATION_MATCHER" pnpm render:wrangler "$CONFIG_PATH"
+```
+
+### 2. migrations and provision
+
+```sh
+export PROVISION_SUPER_ADMIN_PASSWORD='example-super-admin-password-1234'
+export PROVISION_OWNER_PASSWORD='example-owner-password-1234'
+export PROVISION_MEMBER_PASSWORD='example-member-password-1234'
+pnpm provision:d1 --target local --config "$CONFIG_PATH" --database "$D1_DATABASE_NAME" --persist-to "$PERSIST_DIR" --tenant-id sample --tenant-name 'Example Tenant' --organization-name 'Example Organization' --super-admin-email admin@example.test --super-admin-name 'Admin' --owner-email owner@example.test --owner-name 'Owner' --member-email member@example.test --member-name 'Member'
+```
+
+Provisioning creates one organization, attaches the SuperAdmin, the Owner and a member to it, and makes it visible to them. The organization name is set with `--organization-name`.
+
+Remote provisioning, resource creation and the real deploy are for the operator only; do not run them as part of local verification. The Anthropic alternative uses `CONSULTATION_MATCHER=anthropic` and an interactively entered `ANTHROPIC_API_KEY` secret; the secret is never written to a file.
+
+Do not run this procedure until the operator has approved it. Deploying to Cloudflare, creating remote resources and using Workers AI (billable) each need that approval.
+
+First check the Worker name you chose against the resource lists and the Workers list in the Cloudflare dashboard. Stop if a resource with the same name already exists.
+
+```sh
+REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
+WORKER_NAME='example-worker-remote'
+D1_DATABASE_NAME='example-db-remote'
+R2_BUCKET_NAME='example-documents-remote'
+R2_PREVIEW_BUCKET_NAME='example-documents-preview-remote'
+CONSULTATION_MATCHER='workers-ai'
+WORKER_NAME="$WORKER_NAME" D1_DATABASE_NAME="$D1_DATABASE_NAME" R2_BUCKET_NAME="$R2_BUCKET_NAME" R2_PREVIEW_BUCKET_NAME="$R2_PREVIEW_BUCKET_NAME" CONSULTATION_MATCHER="$CONSULTATION_MATCHER" bash scripts/cloudflare-remote-setup.sh --d1 "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
+pnpm build
+```
+
+Before deploying, check the bindings (`DB`, `DOCUMENTS`, `ASSETS`, `AI`) and the `[vars]` (`CONSULTATION_MATCHER`, `AI_DAILY_*`) with a dry run.
+
+```sh
+npx wrangler deploy --dry-run --config "$REMOTE_CONFIG_PATH"
+```
+
+Run the real deploy only after the operator approves it.
+
+```sh
+npx wrangler deploy --config "$REMOTE_CONFIG_PATH"
+```
+
+Pass the passwords for migration and provisioning through environment variables.
+
+```sh
+export PROVISION_SUPER_ADMIN_PASSWORD='example-super-admin-password-1234'
+export PROVISION_OWNER_PASSWORD='example-owner-password-1234'
+export PROVISION_MEMBER_PASSWORD='example-member-password-1234'
+pnpm provision:d1 --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --tenant-id sample --tenant-name 'Example Tenant' --organization-name 'Example Organization' --super-admin-email admin@example.test --super-admin-name 'Admin' --owner-email owner@example.test --owner-name 'Owner' --member-email member@example.test --member-name 'Member'
+unset PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
+unset PROVISION_SUPER_ADMIN_PASSWORD
+unset PROVISION_OWNER_PASSWORD
+unset PROVISION_MEMBER_PASSWORD
+```
+
+Set the deployed Worker URL and the provisioning passwords in environment variables, then check the three logins and the 24 judgment cases. The passwords are passed to curl through standard input.
+
+```sh
+WORKER_URL='https://example-worker-remote.example.workers.dev'
+JAR_DIR="$PWD/.tmp/remote-jars"
+mkdir -p "$JAR_DIR"
+export PROVISION_SUPER_ADMIN_PASSWORD='example-super-admin-password-1234'
+export PROVISION_OWNER_PASSWORD='example-owner-password-1234'
+export PROVISION_MEMBER_PASSWORD='example-member-password-1234'
+python3 -c 'import json, os; print(json.dumps({"email": "admin@example.test", "password": os.environ["PROVISION_SUPER_ADMIN_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/admin.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (admin) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
+python3 -c 'import json, os; print(json.dumps({"email": "owner@example.test", "password": os.environ["PROVISION_OWNER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/owner.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (owner) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
+python3 -c 'import json, os; print(json.dumps({"email": "member@example.test", "password": os.environ["PROVISION_MEMBER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/member.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (member) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
+curl -sS -b "$JAR_DIR/owner.txt" "$WORKER_URL/api/judgment-cases" | jq '.items | length' # 200, 24 items
+unset PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
+```
+
+### 3. verification
+
+```sh
+JAR_DIR="$PERSIST_DIR/jars"
+mkdir -p "$JAR_DIR"
+pnpm build
+npx wrangler dev --local --persist-to "$PERSIST_DIR" --config "$CONFIG_PATH" --port 8799 > "$PWD/.tmp/wrangler-dev.log" 2>&1 &
+echo $! > "$PWD/.tmp/wrangler-dev.pid"
+```
+
+Keep `wrangler dev` running, then use a second terminal from the repo root:
+
+```sh
+PERSIST_DIR="$PWD/.tmp/example-persist"
+JAR_DIR="$PERSIST_DIR/jars"
+export PROVISION_SUPER_ADMIN_PASSWORD='example-super-admin-password-1234'
+export PROVISION_OWNER_PASSWORD='example-owner-password-1234'
+export PROVISION_MEMBER_PASSWORD='example-member-password-1234'
+mkdir -p "$JAR_DIR"
+curl -sS -c "$JAR_DIR/admin.txt" -H 'content-type: application/json' -d "{\"email\":\"admin@example.test\",\"password\":\"$PROVISION_SUPER_ADMIN_PASSWORD\"}" -o /dev/null -w 'POST /api/session (admin) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
+curl -sS -c "$JAR_DIR/owner.txt" -H 'content-type: application/json' -d "{\"email\":\"owner@example.test\",\"password\":\"$PROVISION_OWNER_PASSWORD\"}" -o /dev/null -w 'POST /api/session (owner) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
+curl -sS -c "$JAR_DIR/member.txt" -H 'content-type: application/json' -d "{\"email\":\"member@example.test\",\"password\":\"$PROVISION_MEMBER_PASSWORD\"}" -o /dev/null -w 'POST /api/session (member) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
+curl -sS -b "$JAR_DIR/owner.txt" http://localhost:8799/api/judgment-cases | jq '.items | length' # 24
+curl -sS -b "$JAR_DIR/member.txt" -o /dev/null -w 'GET /api/judgment-cases HTTP %{http_code}\n' http://localhost:8799/api/judgment-cases # 200
+curl -sS -b "$JAR_DIR/member.txt" -o /dev/null -w 'GET /api/users HTTP %{http_code}\n' http://localhost:8799/api/users # 403
+curl -sS -b "$JAR_DIR/member.txt" -H 'content-type: application/json' -d '{"name":"Example Tenant","ownerEmail":"owner@example.test","ownerName":"Owner"}' -o /dev/null -w 'POST /api/tenants HTTP %{http_code}\n' http://localhost:8799/api/tenants # 403
+curl -sS -b "$JAR_DIR/admin.txt" -o /dev/null -w 'GET /api/tenants HTTP %{http_code}\n' http://localhost:8799/api/tenants # 200
+curl -sS -b "$JAR_DIR/owner.txt" -o /dev/null -w 'GET /api/users HTTP %{http_code}\n' http://localhost:8799/api/users # 200
+kill "$(cat "$PWD/.tmp/wrangler-dev.pid")"
+```
+
+`GET /api/judgment-cases` returns an object whose cases are in `items`, so the count check uses `.items | length`.
+
+### 4. delete consultations and recorded judgments
+
+This removes consultations and their attachments with R2 objects; recorded judgment cases with their deciders and criteria links; recorded (non-seed) criteria; registered (non-seed) documents with their uploaded files and R2 objects. Seed cases, seed criteria, seed deciders and seed documents are kept.
+
+```sh
+R2_PREVIEW_BUCKET_NAME='example-documents-preview'
+pnpm teardown:records --target local --config "$CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_PREVIEW_BUCKET_NAME" --persist-to "$PERSIST_DIR" --tenant-id sample --organization-name 'Example Organization'
+```
+
+The teardown does not return the whole database to its post-seed state. It deletes the records listed above, and organizations that are not in the seed data are deleted, whether they were created in the UI, by CSV import or by document extraction, together with their user links. The seed organizations and the organization created by provisioning are kept. Deciders and judgments that are not in the seed data are also deleted. User accounts and sessions are not deleted; a user whose only organization was deleted stays as a user without that organization. SuperAdmin keeps its links to the organizations that are kept.
+
+### 5. delete everything
+
+#### Local teardown
+
+Remove the local persisted D1/R2 state, rendered config, build output and logs created by this flow. All the checks must succeed. `web/dist` is gitignored build output from `pnpm build`.
+
+```sh
+rm -rf "$PERSIST_DIR" "$CONFIG_PATH"
+rm -rf "$PWD/web/dist" "$PWD/.tmp"
+test ! -e "$PERSIST_DIR"
+test ! -e "$CONFIG_PATH"
+test ! -e "$PWD/.tmp"
+```
+
+#### Remote teardown (operator only)
+
+These commands delete only the Worker, the records and stored objects, the R2 bucket and the D1 database identified by the given names. Do not run them during local verification.
+
+```sh
+CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
+D1_DATABASE_NAME='example-db-remote'
+R2_BUCKET_NAME='example-documents-remote'
+WORKER_NAME='example-worker-remote'
+bash scripts/cloudflare-remote-teardown.sh --worker "$WORKER_NAME" --d1 "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --config "$CONFIG_PATH" --tenant-id sample --organization-name 'Example Organization'
 ```

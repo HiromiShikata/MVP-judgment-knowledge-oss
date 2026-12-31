@@ -7,6 +7,7 @@ import {
 
 const KNOWN_STORED =
   "AAECAwQFBgcICQoLDA0ODw==.yNEi7NuUd81IprF1DFmFwLiwUVjQQNIFF8zbSYZd5DY=";
+const TEST_PBKDF2_ITERATIONS = 1000;
 
 describe("timingSafeEqualBytes", () => {
   it("reports equality of byte sequences", () => {
@@ -42,6 +43,37 @@ describe("timingSafeEqualBytes", () => {
 describe("Pbkdf2PasswordHasher", () => {
   it("uses 100000 PBKDF2 iterations", () => {
     expect(PBKDF2_ITERATIONS).toBe(100000);
+  });
+
+  it("hashes and verifies passwords without the Node Buffer global", async () => {
+    vi.stubGlobal("Buffer", undefined);
+    try {
+      const hasher = new Pbkdf2PasswordHasher(TEST_PBKDF2_ITERATIONS);
+      const stored = await hasher.hash("example-password-1234");
+      expect(stored).toMatch(/^[A-Za-z0-9+/]+={0,2}\.[A-Za-z0-9+/]+={0,2}$/);
+      await expect(
+        hasher.verify("example-password-1234", stored),
+      ).resolves.toBe(true);
+      await expect(hasher.verify("wrong-password-1234", stored)).resolves.toBe(
+        false,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("verifies stored hashes generated before removing the Node Buffer global", async () => {
+    vi.stubGlobal("Buffer", undefined);
+    try {
+      await expect(
+        new Pbkdf2PasswordHasher().verify(
+          "example-password-1234",
+          "WCEt631zUGmsrRotrF+d8g==.qLEbq+q1U8PmG7qecIIdTer/hL9ncBgSV3J0NumNh84=",
+        ),
+      ).resolves.toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("hashes to a 16-byte salt and a 32-byte key that an independent PBKDF2 computation produces", async () => {
