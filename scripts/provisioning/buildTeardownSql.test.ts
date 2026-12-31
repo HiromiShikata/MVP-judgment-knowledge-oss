@@ -7,6 +7,7 @@ import type { SeedJudgmentCaseFile } from "../../src/domain/seed/SeedJudgmentCas
 import { seedRecordIds } from "../../src/domain/seed/seedRecordIds.js";
 import { buildProvisionSql } from "./buildProvisionSql.js";
 import {
+  buildAccessTeardownSql,
   buildAttachmentKeysQuery,
   buildDocumentIdsQuery,
   buildRecordTeardownSql,
@@ -621,6 +622,149 @@ describe("record teardown SQL", () => {
         .get(extraOrganizationId),
     ).toEqual({ count: 0 });
     expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    database.close();
+  });
+});
+
+describe("access teardown SQL", () => {
+  const tenantId = "sample";
+  const organizationName = "Example Organization";
+  const organizationId = `org-${tenantId}-${organizationName}`;
+  const addedOrganizationId = "org-added";
+  const userIds = ["user-superAdmin", `user-owner-${tenantId}`, "user-member"];
+  const tables = [
+    "user_account",
+    "role",
+    "user_role",
+    "user_organization",
+    "user_viewable_organization",
+    "session",
+    "organization",
+  ];
+  const snapshot = (database: DatabaseSync) =>
+    Object.fromEntries(
+      tables.map((table) => [
+        table,
+        database.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all(),
+      ]),
+    );
+  const execute = (database: DatabaseSync, sql: string) => {
+    for (const statement of sql
+      .split(";")
+      .map((value) => value.trim())
+      .filter(Boolean)) {
+      database.exec(statement);
+    }
+  };
+  const addAccessChanges = (database: DatabaseSync) => {
+    database.exec(`
+      INSERT INTO user_account (id, tenant_id, email, name, password_hash, status) VALUES ('user-added', 'sample', 'added@example.test', 'Added', 'hash', 'active');
+      INSERT INTO role (id, tenant_id, name, kind, permissions) VALUES ('role-added', 'sample', 'Added', 'custom', '[]');
+      INSERT INTO user_role (user_id, role_id) VALUES ('user-added', 'role-added'), ('user-member', 'role-added');
+      INSERT INTO organization (id, tenant_id, name) VALUES ('org-added', 'sample', 'Added Organization');
+      INSERT INTO user_organization (user_id, organization_id) VALUES ('user-added', 'org-added'), ('user-member', 'org-added'), ('user-superAdmin', 'org-added');
+      INSERT INTO user_viewable_organization (user_id, organization_id) VALUES ('user-added', 'org-added'), ('user-member', 'org-added'), ('user-superAdmin', 'org-added');
+      INSERT INTO session (token_hash, user_id, tenant_id, expires_at) VALUES ('session-admin', 'user-superAdmin', 'sample', '2030-01-01'), ('session-owner', 'user-owner-sample', 'sample', '2030-01-01'), ('session-member', 'user-member', 'sample', '2030-01-01'), ('session-added', 'user-added', 'sample', '2030-01-01');
+    `);
+  };
+  const teardown = (database: DatabaseSync) => {
+    execute(
+      database,
+      buildRecordTeardownSql(
+        tenantId,
+        seedRecordIds(tenantId, [], organizationName),
+      ),
+    );
+    execute(database, buildAccessTeardownSql(tenantId));
+  };
+
+  it("restores the provisioned state after records and access teardown", async () => {
+    const database = await createProvisionedDatabase(
+      tenantId,
+      [],
+      organizationName,
+    );
+    const provisioned = snapshot(database);
+    addAccessChanges(database);
+    teardown(database);
+    expect(snapshot(database)).toEqual(provisioned);
+    expect(
+      database.prepare("SELECT COUNT(*) AS count FROM session").get(),
+    ).toEqual({ count: 0 });
+    database.close();
+  });
+
+  it("preserves SuperAdmin links to the provisioned organization and removes added links", async () => {
+    const database = await createProvisionedDatabase(
+      tenantId,
+      [],
+      organizationName,
+    );
+    addAccessChanges(database);
+    teardown(database);
+    for (const table of ["user_organization", "user_viewable_organization"]) {
+      expect(
+        database
+          .prepare(
+            `SELECT organization_id FROM ${table} WHERE user_id = ? ORDER BY organization_id`,
+          )
+          .all("user-superAdmin"),
+      ).toEqual([{ organization_id: organizationId }]);
+      expect(
+        database
+          .prepare(
+            `SELECT * FROM ${table} WHERE user_id = ? AND organization_id = ?`,
+          )
+          .all("user-superAdmin", addedOrganizationId),
+      ).toEqual([]);
+    }
+    database.close();
+  });
+
+  it("restores role links for each provisioned user", async () => {
+    const database = await createProvisionedDatabase(
+      tenantId,
+      [],
+      organizationName,
+    );
+    const roleRows = database.prepare(
+      "SELECT user_id, role_id FROM user_role WHERE user_id = ? ORDER BY role_id",
+    );
+    const cases = userIds.map((userId) => ({
+      userId,
+      expected: roleRows.all(userId),
+    }));
+    addAccessChanges(database);
+    teardown(database);
+    for (const { userId, expected } of cases) {
+      expect(roleRows.all(userId)).toEqual(expected);
+    }
+    database.close();
+  });
+
+  it("preserves provisioned users and roles without an organization name", async () => {
+    const database = await createProvisionedDatabase(tenantId, []);
+    const provisioned = snapshot(database);
+    database.exec(`
+      INSERT INTO user_account (id, tenant_id, email, name, password_hash, status) VALUES ('user-added', 'sample', 'added@example.test', 'Added', 'hash', 'active');
+      INSERT INTO role (id, tenant_id, name, kind, permissions) VALUES ('role-added', 'sample', 'Added', 'custom', '[]');
+      INSERT INTO user_role (user_id, role_id) VALUES ('user-added', 'role-added');
+      INSERT INTO session (token_hash, user_id, tenant_id, expires_at) VALUES ('session-added', 'user-added', 'sample', '2030-01-01');
+    `);
+    execute(database, buildAccessTeardownSql(tenantId));
+    expect(snapshot(database)).toEqual(provisioned);
+    expect(
+      database.prepare("SELECT id FROM user_account ORDER BY id").all(),
+    ).toEqual(
+      userIds
+        .map((id) => ({ id }))
+        .sort((left, right) => left.id.localeCompare(right.id)),
+    );
+    expect(database.prepare("SELECT id FROM role ORDER BY id").all()).toEqual(
+      ["role-superAdmin", "role-owner-sample", "role-member-sample"]
+        .map((id) => ({ id }))
+        .sort((left, right) => left.id.localeCompare(right.id)),
+    );
     database.close();
   });
 });

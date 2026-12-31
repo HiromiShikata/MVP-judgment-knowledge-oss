@@ -351,3 +351,21 @@ describe("teardown-records attachment cleanup", () => {
     ).toContain("--persist-to");
   });
 });
+
+describe("teardown execution mode", () => {
+  it.each([
+    { name: "default", flags: [], execute: false },
+    { name: "execute", flags: ["--execute"], execute: true },
+    { name: "legacy dry-run", flags: ["--dry-run"], execute: false },
+  ])("uses the $name execution mode", ({ flags, execute }) => {
+    expect(
+      parseTeardownArgs([
+        "--tenant-id",
+        "sample",
+        "--organization-name",
+        "Example Organization",
+        ...flags,
+      ]).execute,
+    ).toBe(execute);
+  });
+});
