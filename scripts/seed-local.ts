@@ -37,16 +37,16 @@ const seedJudgmentCases = JSON.parse(
 ) as SeedJudgmentCaseFile[];
 await bootstrapTenant(dependencies, {
   tenantId: "sample",
-  tenantName: "海野制作株式会社",
+  tenantName: "架空工房株式会社",
   loginMethods: ["password", "google"],
   superAdmin: {
     email: "admin@example.test",
-    name: "管理者 海野制作",
+    name: "管理者 架空",
     password,
   },
   ownerUser: {
     email: "owner@example.test",
-    name: "所有者 海野制作",
+    name: "所有者 架空",
     password,
   },
   seedJudgmentCases,
