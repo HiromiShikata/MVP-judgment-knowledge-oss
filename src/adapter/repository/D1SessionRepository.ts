@@ -10,17 +10,6 @@ export class D1SessionRepository implements SessionRepository {
       )
       .bind(tokenHash)
       .first();
-    if (row === null) {
-      const counts = await this.database
-        .prepare(
-          "SELECT (SELECT COUNT(*) FROM session) AS sessions, (SELECT COUNT(*) FROM user_account) AS users, (SELECT COUNT(*) FROM tenant) AS tenants, (SELECT COUNT(*) FROM judgment_case) AS cases",
-        )
-        .bind()
-        .first();
-      console.log(
-        `DIAG miss hash=${tokenHash.slice(0, 8)} counts=${JSON.stringify(counts)} at=${new Date().toISOString()}`,
-      );
-    }
     return row === null
       ? null
       : {
@@ -42,12 +31,6 @@ export class D1SessionRepository implements SessionRepository {
         session.expiresAt,
       )
       .run();
-    const savedCounts = await this.database
-      .prepare(
-        "SELECT (SELECT COUNT(*) FROM session) AS sessions, (SELECT COUNT(*) FROM user_account) AS users, (SELECT COUNT(*) FROM tenant) AS tenants",
-      )
-      .first();
-    console.log(`DIAG savecount=${JSON.stringify(savedCounts)}`);
     console.log(
       `DIAG save hash=${session.tokenHash.slice(0, 8)} user=${session.userId} exp=${session.expiresAt} at=${new Date().toISOString()}`,
     );
