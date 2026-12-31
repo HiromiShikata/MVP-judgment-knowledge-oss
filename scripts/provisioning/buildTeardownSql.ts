@@ -55,6 +55,8 @@ export const buildAccessTeardownSql = (
   ];
   const userIds = users.map(toSqlLiteral).join(",");
   const roleIds = roles.map(toSqlLiteral).join(",");
+  const tenant = toSqlLiteral(tenantId);
+  const scope = `SELECT id FROM user_account WHERE tenant_id=${tenant} OR tenant_id IS NULL`;
   const pairs = users
     .map(
       (user, index) =>
@@ -64,13 +66,13 @@ export const buildAccessTeardownSql = (
   // Record teardown has already removed non-seed organizations when no list is supplied.
   const organizations = keptOrganizationIds
     ? keptOrganizationIds.map(toSqlLiteral).join(",") || "NULL"
-    : `SELECT id FROM organization WHERE tenant_id=${toSqlLiteral(tenantId)}`;
+    : `SELECT id FROM organization WHERE tenant_id=${tenant}`;
   return [
-    "DELETE FROM session;",
-    `DELETE FROM user_role WHERE (user_id, role_id) NOT IN (VALUES ${pairs});`,
-    `DELETE FROM user_organization WHERE NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
-    `DELETE FROM user_viewable_organization WHERE NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
-    `DELETE FROM user_account WHERE id NOT IN (${userIds});`,
-    `DELETE FROM role WHERE id NOT IN (${roleIds});`,
+    `DELETE FROM session WHERE user_id IN (${scope});`,
+    `DELETE FROM user_role WHERE user_id IN (${scope}) AND (user_id, role_id) NOT IN (VALUES ${pairs});`,
+    `DELETE FROM user_organization WHERE user_id IN (${scope}) AND NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
+    `DELETE FROM user_viewable_organization WHERE user_id IN (${scope}) AND NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
+    `DELETE FROM user_account WHERE id NOT IN (${userIds}) AND id IN (${scope});`,
+    `DELETE FROM role WHERE id NOT IN (${roleIds}) AND (tenant_id=${tenant} OR tenant_id IS NULL);`,
   ].join("\n");
 };
