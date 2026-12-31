@@ -1,11 +1,19 @@
 import type { Document } from "../../domain/entity/Document.js";
+import { EXTRACTION_STALE_AFTER_MS } from "../../domain/entity/Document.js";
 import type {
   DocumentListInput,
   DocumentRepository,
 } from "../../domain/usecase/adapter-interface/repository/DocumentRepository.js";
 import type { RepositoryPage } from "../../domain/usecase/adapter-interface/repository/RepositoryTypes.js";
 export class InMemoryDocumentRepository implements DocumentRepository {
-  constructor(private readonly documents: Document[] = []) {}
+  private readonly documents: Document[];
+  constructor(documents: Document[] = []) {
+    this.documents = documents.map((document) => ({
+      ...document,
+      registeredByUserId: document.registeredByUserId ?? null,
+      registeredBySuperadmin: document.registeredBySuperadmin ?? false,
+    }));
+  }
   async findDocumentById(tenantId: string, id: string) {
     return (
       this.documents.find(
@@ -27,6 +35,48 @@ export class InMemoryDocumentRepository implements DocumentRepository {
       total: items.length,
     };
   }
+  async startDocumentExtraction(
+    tenantId: string,
+    id: string,
+    startedAt: Date,
+    retryEmptyReview = false,
+  ) {
+    const index = this.documents.findIndex(
+      (document) =>
+        document.tenantId === tenantId &&
+        document.id === id &&
+        ((retryEmptyReview && document.status === "review") ||
+          document.status === "registered" ||
+          document.status === "failed" ||
+          (document.status === "extracting" &&
+            document.extractionStartedAt != null &&
+            document.extractionStartedAt.getTime() <
+              startedAt.getTime() - EXTRACTION_STALE_AFTER_MS)),
+    );
+    if (index < 0) return false;
+    this.documents[index] = {
+      ...this.documents[index],
+      status: "extracting",
+      extractionStartedAt: startedAt,
+    };
+    return true;
+  }
+  async restoreDocumentExtraction(
+    tenantId: string,
+    id: string,
+    status: Document["status"],
+    extractionStartedAt: Date | null,
+  ) {
+    const index = this.documents.findIndex(
+      (document) => document.tenantId === tenantId && document.id === id,
+    );
+    if (index < 0) throw new Error("Document not found");
+    this.documents[index] = {
+      ...this.documents[index],
+      status,
+      extractionStartedAt,
+    };
+  }
   async saveDocument(document: Document) {
     if (this.documents.some((item) => item.id === document.id))
       throw new Error("Document already exists");
@@ -37,6 +87,6 @@ export class InMemoryDocumentRepository implements DocumentRepository {
       (item) => item.id === document.id && item.tenantId === document.tenantId,
     );
     if (index < 0) throw new Error("Document not found");
-    this.documents[index] = document;
+    this.documents[index] = { ...this.documents[index], ...document };
   }
 }

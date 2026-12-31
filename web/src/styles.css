@@ -286,6 +286,13 @@ label.lbl,
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cards > .card > h2 {
+  display: block;
+  width: 100%;
+  word-break: break-all;
 }
 .card-h.sub {
   margin-top: 16px;
@@ -354,6 +361,11 @@ label.lbl,
   margin: 2px 4px 2px 0;
   line-height: 1.5;
 }
+.document-title-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .badge-solid {
   background: var(--primary);
   color: var(--on-primary);
@@ -382,6 +394,11 @@ label.lbl,
 .cards {
   display: grid;
   gap: 10px;
+  min-width: 0;
+}
+.cards > .card {
+  width: 100%;
+  min-width: 0;
 }
 .cols2 {
   grid-template-columns: 1fr 1fr;
@@ -1575,4 +1592,21 @@ main.content {
   .tenant-login-card form fieldset {
     display: grid;
   }
+}
+
+table.t td:has(.document-extraction-notice) {
+  flex-wrap: wrap;
+}
+.document-extraction-notice {
+  flex: 0 0 100%;
+  width: 100%;
+  margin: 0;
+  overflow-wrap: normal;
+}
+
+.document-extraction-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }

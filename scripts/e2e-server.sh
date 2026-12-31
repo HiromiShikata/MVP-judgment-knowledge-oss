@@ -6,7 +6,14 @@ if [[ ! -f "$prepared_dir/READY" ]]; then
   exit 1
 fi
 started=$(date +%s)
-persist_dir="$(mktemp -d)"
+remove_persist_dir=1
+if [[ -n "${E2E_PERSIST_DIR:-}" ]]; then
+  persist_dir="$E2E_PERSIST_DIR"
+  remove_persist_dir=0
+  mkdir -p "$persist_dir"
+else
+  persist_dir="$(mktemp -d)"
+fi
 cp -a "$prepared_dir/." "$persist_dir/"
 rm -f "$persist_dir/READY"
 echo "e2e-server: copied prepared state in $(( $(date +%s) - started )) s"
@@ -25,6 +32,7 @@ fi
 if [[ -n "${GOOGLE_CLIENT_SECRET:-}" ]]; then
   wrangler_args+=(--var "GOOGLE_CLIENT_SECRET:${GOOGLE_CLIENT_SECRET}")
 fi
+wrangler_args+=(--var "AI_DAILY_EXTRACTION_LIMIT:${AI_DAILY_EXTRACTION_LIMIT:-1000}")
 wrangler "${wrangler_args[@]}" &
 server_pid=$!
 (
@@ -38,7 +46,9 @@ cleanup() {
   kill "$poll_pid" 2>/dev/null || true
   kill "$server_pid" 2>/dev/null || true
   wait "$server_pid" 2>/dev/null || true
-  rm -rf "$persist_dir"
+  if [[ "$remove_persist_dir" == 1 ]]; then
+    rm -rf "$persist_dir"
+  fi
   exit "$status"
 }
 trap cleanup EXIT INT TERM

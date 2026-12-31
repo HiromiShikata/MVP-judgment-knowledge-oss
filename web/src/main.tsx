@@ -25,6 +25,7 @@ import {
   ConsultNewPage,
   CriteriaPage,
   DashboardPage,
+  DocumentDetailPage,
   DocumentsPage,
   JudgmentCaseDetailPage,
   JudgmentCasesPage,
@@ -127,6 +128,14 @@ function App() {
         element={
           <Authenticated>
             <CriteriaPage />
+          </Authenticated>
+        }
+      />
+      <Route
+        path="/documents/:documentId"
+        element={
+          <Authenticated>
+            <DocumentDetailPage />
           </Authenticated>
         }
       />

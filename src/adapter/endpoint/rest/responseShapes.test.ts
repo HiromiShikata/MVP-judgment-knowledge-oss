@@ -121,12 +121,15 @@ describe("REST response shapes", () => {
       await call(app, cookie, "GET", "/api/session")
     ).json();
     expect(keys(session)).toEqual([
+      "features",
       "isSuperAdmin",
       "permissions",
       "tenant",
       "tenants",
       "user",
     ]);
+    expect(keys(session.features)).toEqual(["documentExtraction"]);
+    expect(session.features.documentExtraction).toBe(true);
     expect(keys(session.user)).toEqual([
       "email",
       "id",
@@ -572,6 +575,7 @@ describe("REST response shapes", () => {
     ).json();
     expect(keys(documents)).toEqual(["items", "total"]);
     expect(keys(documents.items[0])).toEqual([
+      "extractionStale",
       "id",
       "judgmentCaseCount",
       "judgmentCriterionCount",

@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [records, rest]
+        group: [records, rest, extraction, flag-off]
     runs-on: ubuntu-latest
     timeout-minutes: 7
     env:
@@ -113,11 +113,16 @@ jobs:
       - name: e2e other specs (${{ matrix.group }})
         env:
           GROUP: ${{ matrix.group }}
+          E2E_FLAG_OFF_SERVER: ${{ matrix.group == 'flag-off' && '1' || '0' }}
         run: |
           records="e2e/acceptance-criteria.spec.ts e2e/display-alignment.spec.ts e2e/judgment-record-membership.spec.ts"
-          for f in $records; do test -f "$f" || { echo "missing records spec: $f" >&2; exit 1; }; done
+          extraction="e2e/document-extraction.spec.ts"
+          flagoff="e2e/flag-off.spec.ts"
+          for f in $records $extraction $flagoff; do test -f "$f" || { echo "missing spec: $f" >&2; exit 1; }; done
           files="$records"
-          if [ "$GROUP" = rest ]; then files=$(ls e2e/*.spec.ts | grep -vxF "$(printf '%s\n' $records e2e/screens.spec.ts e2e/mvp.spec.ts)"); fi
+          if [ "$GROUP" = extraction ]; then files="$extraction"; fi
+          if [ "$GROUP" = flag-off ]; then files="$flagoff"; fi
+          if [ "$GROUP" = rest ]; then files=$(ls e2e/*.spec.ts | grep -vxF "$(printf '%s\n' $records $extraction $flagoff e2e/screens.spec.ts e2e/mvp.spec.ts)"); fi
           test -n "$files" || { echo "no e2e spec files found for group: $GROUP" >&2; exit 1; }
           selected=$(bash scripts/ci-affected-tests.sh e2e $files)
           if [ -n "$selected" ]; then pnpm exec playwright test $selected; else echo "no affected e2e specs for group: $GROUP"; fi

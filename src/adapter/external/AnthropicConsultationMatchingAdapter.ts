@@ -1,5 +1,6 @@
 import type { ConsultationMatchingPort } from "../../domain/usecase/adapter-interface/ports.js";
 import type { AnthropicMessagesClient } from "./AnthropicDocumentExtractionAdapter.js";
+import { matchingSystemInstruction } from "./sharedJudgmentInstructions.js";
 
 const schema = {
   type: "object",
@@ -17,7 +18,6 @@ const schema = {
     },
   },
 };
-const systemInstruction = `あなたは判断事例の検索器です。問いに対し、判断の対象と判断軸が近い事例だけを近い順に最大5件選んでください。該当する事例がなければ空の一覧にしてください。各事例について「どこが似ているか」を60字以内の日本語1文で記述してください。添付された数値は事例の選び方にだけ使い、新しい数値を作らないでください。出力は次の JSON 形式だけにしてください: {"matches":[{"id":"…","similarity":"…"}]}。事例の一覧は以下です。`;
 export class AnthropicConsultationMatchingAdapter
   implements ConsultationMatchingPort
 {
@@ -45,7 +45,7 @@ export class AnthropicConsultationMatchingAdapter
     const attachments = input.attachments ?? [];
     const response = await this.client.createMessage({
       model: "claude-sonnet-5-6",
-      system: `${systemInstruction}\n${JSON.stringify(input.candidates)}`,
+      system: `${matchingSystemInstruction}\n${JSON.stringify(input.candidates)}`,
       thinking: { type: "adaptive" },
       output_config: {
         effort: "medium",

@@ -1,4 +1,5 @@
 export type Session = {
+  features?: { documentExtraction: boolean };
   user: { name: string };
   tenant: { id: string; name: string } | null;
   isSuperAdmin: boolean;
