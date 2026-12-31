@@ -33,16 +33,14 @@ import {
   ConsultSubmitButton,
   consultationFailureMessage,
 } from "./adapter/presentation/consultSubmit";
-import {
-  DocumentDetailHeader,
-  DocumentSourceLink,
-} from "./adapter/presentation/documentDetailHeader";
+import { DocumentDetailHeader } from "./adapter/presentation/documentDetailHeader";
 import { DocumentExtractionControl } from "./adapter/presentation/documentExtractionControl";
 import { DocumentExtractionNotice } from "./adapter/presentation/documentExtractionNotice";
 import {
   type DocumentJudgment,
   DocumentJudgmentList,
 } from "./adapter/presentation/documentJudgmentList";
+import { DocumentSourceLink } from "./adapter/presentation/documentSourceLink";
 import { JudgmentCaseContent } from "./adapter/presentation/judgmentCaseContent";
 import { Page } from "./adapter/presentation/layout";
 import {
@@ -593,10 +591,7 @@ export function SimilarJudgmentCaseCard({ item }: { item: JudgmentCaseItem }) {
         )}
         {item.citation?.url && (
           <span>
-            <span>出所</span>:{" "}
-            <a className="link" href={item.citation.url}>
-              原文を開く
-            </a>
+            <span>出所</span>: <DocumentSourceLink url={item.citation.url} />
           </span>
         )}
         {item.decidedOn && (
@@ -1499,9 +1494,7 @@ export function JudgmentCasesPage() {
                 )}
                 {item.citation &&
                   (item.citation.url ? (
-                    <a className="link" href={item.citation.url}>
-                      原文を開く
-                    </a>
+                    <DocumentSourceLink url={item.citation.url} />
                   ) : null)}
                 <Link className="link" to={`/judgment-cases/${item.id}`}>
                   詳細
@@ -1602,9 +1595,7 @@ export function JudgmentCaseDetailPage() {
                 </span>
                 <blockquote className="quote">{item.citation.quote}</blockquote>
                 {item.citation.url ? (
-                  <a className="link" href={item.citation.url}>
-                    原文を開く
-                  </a>
+                  <DocumentSourceLink url={item.citation.url} />
                 ) : null}
               </>
             )}

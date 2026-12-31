@@ -5,8 +5,8 @@ export function validateDocumentUrl(value: string): void {
   } catch {
     throw new Error("Document URL not allowed: invalid URL");
   }
-  if (url.protocol !== "https:")
-    throw new Error("Document URL not allowed: protocol must be https");
+  if (url.protocol !== "https:" && url.protocol !== "http:")
+    throw new Error("Document URL not allowed: protocol must be http or https");
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const ipv4 = hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
   const first = Number(ipv4?.[1]);
@@ -32,13 +32,4 @@ export function validateDocumentUrl(value: string): void {
         (ipv6Prefix >= 0xfe80 && ipv6Prefix <= 0xfebf)))
   )
     throw new Error("Document URL not allowed: private host");
-}
-
-export function isWebDocumentUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === "https:" || protocol === "http:";
-  } catch {
-    return false;
-  }
 }

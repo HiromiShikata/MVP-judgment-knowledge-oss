@@ -1,24 +1,7 @@
+import { DocumentSourceLink } from "./documentSourceLink";
 import { Card } from "./ui";
 
-export const isWebSourceUrl = (url: string | null): url is string => {
-  if (url === null) return false;
-  try {
-    const { protocol } = new URL(url);
-    return protocol === "https:" || protocol === "http:";
-  } catch {
-    return false;
-  }
-};
-
-export function DocumentSourceLink({ url }: { url: string | null }) {
-  return isWebSourceUrl(url) ? (
-    <a className="link" href={url}>
-      原文を開く
-    </a>
-  ) : (
-    <>—</>
-  );
-}
+export { isWebSourceUrl } from "./documentSourceLink";
 
 export function DocumentDetailHeader({
   title,
@@ -30,11 +13,7 @@ export function DocumentDetailHeader({
   return (
     <Card>
       <h2>{title}</h2>
-      {isWebSourceUrl(url) && (
-        <a className="link" href={url}>
-          原文を開く
-        </a>
-      )}
+      <DocumentSourceLink url={url} />
     </Card>
   );
 }
