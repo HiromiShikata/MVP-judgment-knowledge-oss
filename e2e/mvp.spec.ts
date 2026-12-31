@@ -39,7 +39,8 @@ const targetCase = seedCases.find((item) =>
 if (!targetCase) throw new Error("no seed case for the target situation");
 const firstSituation = targetCase.situation;
 const firstDecision = targetCase.decision;
-const recordedDecision = "保守中は保存済みパッケージを使い、未保存分は後で取得する。";
+const recordedDecision =
+  "保守中は保存済みパッケージを使い、未保存分は後で取得する。";
 const firstDocument = targetCase.sourceTitle;
 const caseCount = seedCases.length;
 const criterionCount = new Set(seedCases.flatMap((item) => item.criteria)).size;
@@ -296,9 +297,7 @@ test.describe
         .selectOption({ label: dedicatedOrganizationName });
       await expect(page.locator(".cards.cols2 > *")).toHaveCount(1);
       await expect(
-        page
-          .locator(".cards.cols2 > *")
-          .filter({ hasText: recordedDecision }),
+        page.locator(".cards.cols2 > *").filter({ hasText: recordedDecision }),
       ).toHaveCount(1);
       await page.getByLabel("組織").selectOption({ label: "組織: すべて" });
       await expect(
