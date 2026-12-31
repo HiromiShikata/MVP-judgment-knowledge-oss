@@ -34,6 +34,11 @@ export class ConflictError extends DomainError {
     super("Conflict", "conflict");
   }
 }
+export class TermsVersionChangedError extends DomainError {
+  constructor() {
+    super("TermsVersionChanged", "conflict");
+  }
+}
 export class BadRequestError extends DomainError {
   constructor() {
     super("Bad Request", "badRequest");

@@ -64,7 +64,8 @@ export class D1SignupRequestRepository implements SignupRequestRepository {
   async completeSignup(completion: SignupCompletion): Promise<boolean> {
     if (!this.database.batch)
       throw new Error("D1 batch is required to complete a signup");
-    const { tenant, ownerRole, user, subscription } = completion;
+    const { tenant, ownerRole, user, subscription, termsAgreement } =
+      completion;
     const gate = "WHERE (SELECT changes()) > 0";
     const consume = this.database
       .prepare(
@@ -130,6 +131,18 @@ export class D1SignupRequestRepository implements SignupRequestRepository {
           subscription.startedAt?.toISOString() ?? null,
           subscription.endedAt?.toISOString() ?? null,
           subscription.dataDeletedAt?.toISOString() ?? null,
+        ),
+      this.database
+        .prepare(
+          `INSERT INTO terms_agreement (id,tenant_id,user_id,terms_of_service_version,privacy_policy_version,agreed_at) SELECT ?,?,?,?,?,? ${gate}`,
+        )
+        .bind(
+          termsAgreement.id,
+          termsAgreement.tenantId,
+          termsAgreement.userId,
+          termsAgreement.termsOfServiceVersion,
+          termsAgreement.privacyPolicyVersion,
+          termsAgreement.agreedAt.toISOString(),
         ),
     ];
     const [consumed] = (await this.database.batch(statements)) as {

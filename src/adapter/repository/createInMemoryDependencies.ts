@@ -82,6 +82,7 @@ export const createInMemoryDependencies = (
   const userRepository = new InMemoryUserRepository(users);
   const roleRepository = new InMemoryRoleRepository(roles);
   const tenantRepository = new InMemoryTenantRepository(tenants);
+  const termsAgreementRepository = new InMemoryTermsAgreementRepository();
   const tenantSubscriptionRepository =
     new InMemoryTenantSubscriptionRepository();
   const records = {
@@ -123,13 +124,15 @@ export const createInMemoryDependencies = (
     documentExtraction: null,
     consultationMatching: matcher,
     googleLogin: null,
+    contactEmail: null,
     signupRequestRepository: new InMemorySignupRequestRepository([], {
       tenantRepository,
       roleRepository,
       userRepository,
       tenantSubscriptionRepository,
+      termsAgreementRepository,
     }),
-    termsAgreementRepository: new InMemoryTermsAgreementRepository(),
+    termsAgreementRepository,
     tenantSubscriptionRepository,
     tenantUsageRepository: new InMemoryTenantUsageRepository(),
     passwordResetRequestRepository:

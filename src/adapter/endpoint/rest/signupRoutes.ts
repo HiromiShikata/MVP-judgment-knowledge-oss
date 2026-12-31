@@ -48,6 +48,9 @@ export const signupRoutes = (dependencies: AppDependencies): Hono =>
           tenantName: textField(body.tenantName),
           userName: textField(body.userName),
           password: textField(body.password),
+          termsOfServiceVersion: textField(body.termsOfServiceVersion),
+          privacyPolicyVersion: textField(body.privacyPolicyVersion),
+          ipAddress: c.req.header("cf-connecting-ip") ?? null,
         });
         const secure =
           new URL(c.req.url).protocol === "https:" ? " Secure" : "";

@@ -6,6 +6,7 @@ import type {
 } from "../../domain/usecase/adapter-interface/repository/SignupRequestRepository.js";
 import type { TenantRepository } from "../../domain/usecase/adapter-interface/repository/TenantRepository.js";
 import type { TenantSubscriptionRepository } from "../../domain/usecase/adapter-interface/repository/TenantSubscriptionRepository.js";
+import type { TermsAgreementRepository } from "../../domain/usecase/adapter-interface/repository/TermsAgreementRepository.js";
 import type { UserRepository } from "../../domain/usecase/adapter-interface/repository/UserRepository.js";
 
 export type SignupCompletionStores = {
@@ -13,6 +14,7 @@ export type SignupCompletionStores = {
   roleRepository: RoleRepository;
   userRepository: UserRepository;
   tenantSubscriptionRepository: TenantSubscriptionRepository;
+  termsAgreementRepository: TermsAgreementRepository;
 };
 
 export class InMemorySignupRequestRepository
@@ -58,6 +60,9 @@ export class InMemorySignupRequestRepository
     await this.stores.userRepository.saveUser(completion.user);
     await this.stores.tenantSubscriptionRepository.saveTenantSubscription(
       completion.subscription,
+    );
+    await this.stores.termsAgreementRepository.saveTermsAgreement(
+      completion.termsAgreement,
     );
     return true;
   }
