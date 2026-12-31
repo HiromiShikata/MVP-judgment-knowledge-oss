@@ -39,8 +39,8 @@ const targetCase = seedCases.find((item) =>
 if (!targetCase) throw new Error("no seed case for the target situation");
 const firstSituation = targetCase.situation;
 const firstDecision = targetCase.decision;
-const recordedDecision =
-  "保守中は保存済みパッケージを使い、未保存分は後で取得する。";
+const recordedDecision = "深海郵便局の青い鍵を木曜だけ保管する。";
+const recordedReason = "月面温室の紫色の記録札を雨季だけ別棚へ移す。";
 const firstDocument = targetCase.sourceTitle;
 const caseCount = seedCases.length;
 const criterionCount = new Set(seedCases.flatMap((item) => item.criteria)).size;
@@ -261,7 +261,7 @@ test.describe
         .fill(recordedDecision);
       await page
         .getByRole("textbox", { name: "理由", exact: true })
-        .fill("一時停止中も検証を継続できるため。");
+        .fill(recordedReason);
       await page
         .getByRole("region", { name: "判断の記録" })
         .getByRole("combobox", { name: "組織" })
@@ -299,6 +299,9 @@ test.describe
       await expect(
         page.locator(".cards.cols2 > *").filter({ hasText: recordedDecision }),
       ).toHaveCount(1);
+      await expect(page.getByText(recordedReason, { exact: true })).toHaveCount(
+        1,
+      );
       await page.getByLabel("組織").selectOption({ label: "組織: すべて" });
       await expect(
         page.getByText(recordedDecision, { exact: true }),
