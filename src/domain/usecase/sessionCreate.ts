@@ -123,7 +123,12 @@ export const sessionView = async (
         )
       : null;
   return {
-    user: { id: auth.user.id, name: auth.user.name, email: auth.user.email },
+    user: {
+      id: auth.user.id,
+      name: auth.user.name,
+      email: auth.user.email,
+      organizationIds: auth.user.organizationIds,
+    },
     tenant: tenant ? { id: tenant.id, name: tenant.name } : null,
     isSuperAdmin: auth.permissions.includes("manageTenants"),
     ...(dependencies.paidSaas.enabled

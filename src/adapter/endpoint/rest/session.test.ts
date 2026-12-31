@@ -237,6 +237,37 @@ describe("session REST API", () => {
     expect((await call(app, cookie, "GET", "/api/session")).status).toBe(401);
   });
 
+  it.each([
+    ["session-member@example.com", ["開発一課", "品質保証課"]],
+    ["session-no-membership@example.com", []],
+  ])("returns membership organizationIds for %s", async (email, names) => {
+    const { app } = await createApiFixture();
+    const adminCookie = await loginAs(app, adminEmail, adminPassword);
+    const organizationsResponse = await call(
+      app,
+      adminCookie,
+      "GET",
+      "/api/organizations",
+    );
+    const allOrganizations = (await organizationsResponse.json()).items as {
+      id: string;
+      name: string;
+    }[];
+    const cookie = await createUserWithPermissions(app, adminCookie, {
+      email,
+      permissions: [],
+      viewableOrganizationNames: names,
+      organizationNames: names,
+    });
+    const expectedIds = allOrganizations
+      .filter((organization) => names.includes(organization.name))
+      .map((organization) => organization.id)
+      .sort();
+    const response = await call(app, cookie, "GET", "/api/session");
+    expect(response.status).toBe(200);
+    expect((await response.json()).user.organizationIds).toEqual(expectedIds);
+  });
+
   it("sets the required cookie flags for HTTPS and omits Secure for HTTP", async () => {
     const { app } = await createApiFixture();
     const httpsResponse = await app.request(

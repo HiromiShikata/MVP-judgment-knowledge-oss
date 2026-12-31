@@ -134,7 +134,7 @@ const tenantRows = (tenantId: string) => {
     tenantId,
     askerId: member.id,
     situation: `相談-${tenantId}`,
-    caseIds: [judgmentCase.id],
+    matches: [{ judgmentCaseId: judgmentCase.id, similarity: null }],
     recordedJudgment: null,
     createdAt: "2026-01-05T00:00:00.000Z",
   };

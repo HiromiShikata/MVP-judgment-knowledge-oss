@@ -6,15 +6,27 @@ import type {
 import type { RepositoryPage } from "../../domain/usecase/adapter-interface/repository/RepositoryTypes.js";
 import type { D1DatabaseLike } from "./D1JudgmentCaseRepository.js";
 
+const list = (value: unknown): string[] => {
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [value];
+  }
+};
+
 const mapConsultation = (
   row: Record<string, unknown>,
-  caseIds: string[],
+  matches: { judgmentCaseId: string; similarity: string | null }[],
 ): Consultation => ({
   id: String(row.id),
   tenantId: String(row.tenant_id),
   askerId: String(row.asker_id),
   situation: String(row.situation),
-  caseIds,
+  matches,
   recordedJudgment:
     row.recorded_judgment_case_id === null
       ? null
@@ -22,6 +34,13 @@ const mapConsultation = (
           judgmentCaseId: String(row.recorded_judgment_case_id),
           decision: String(row.recorded_decision),
           reason: String(row.recorded_reason),
+          organizationId: String(row.recorded_organization_id),
+          decidedOn: String(row.recorded_decided_on),
+          criteria: list(row.recorded_criteria),
+          deciders: list(row.recorded_deciders).map((value) => {
+            const [id, name, organizationName] = value.split("\u0001");
+            return { id, name, organizationName };
+          }),
         },
   createdAt: String(row.created_at),
 });
@@ -30,13 +49,13 @@ export class D1ConsultationRepository implements ConsultationRepository {
   async findConsultationById(tenantId: string, id: string) {
     const row = await this.database
       .prepare(
-        "SELECT consultation.*, recorded.decision AS recorded_decision, recorded.reason AS recorded_reason FROM consultation LEFT JOIN judgment_case recorded ON recorded.id=consultation.recorded_judgment_case_id AND recorded.tenant_id=consultation.tenant_id WHERE consultation.tenant_id=? AND consultation.id=?",
+        "SELECT consultation.*, recorded.decision AS recorded_decision, recorded.reason AS recorded_reason, recorded.decided_on AS recorded_decided_on, (SELECT d.organization_id FROM judgment_case_decider jcd JOIN decider d ON d.id=jcd.decider_id WHERE jcd.judgment_case_id=recorded.id ORDER BY d.id LIMIT 1) AS recorded_organization_id, (SELECT json_group_array(name) FROM (SELECT c.name FROM judgment_case_criterion jcc JOIN judgment_criterion c ON c.id=jcc.criterion_id WHERE jcc.judgment_case_id=recorded.id ORDER BY jcc.rowid)) AS recorded_criteria, (SELECT json_group_array(d.id || char(1) || d.name || char(1) || o.name) FROM judgment_case_decider jcd JOIN decider d ON d.id=jcd.decider_id JOIN organization o ON o.id=d.organization_id WHERE jcd.judgment_case_id=recorded.id) AS recorded_deciders FROM consultation LEFT JOIN judgment_case recorded ON recorded.id=consultation.recorded_judgment_case_id AND recorded.tenant_id=consultation.tenant_id WHERE consultation.tenant_id=? AND consultation.id=?",
       )
       .bind(tenantId, id)
       .first();
     return row === null
       ? null
-      : mapConsultation(row, await this.caseIds(String(row.id)));
+      : mapConsultation(row, await this.matches(String(row.id)));
   }
   async listConsultations(
     input: ConsultationListInput,
@@ -55,7 +74,7 @@ export class D1ConsultationRepository implements ConsultationRepository {
       : [input.askerId];
     const rows = await this.database
       .prepare(
-        `SELECT consultation.*, recorded.decision AS recorded_decision, recorded.reason AS recorded_reason FROM consultation LEFT JOIN judgment_case recorded ON recorded.id=consultation.recorded_judgment_case_id AND recorded.tenant_id=consultation.tenant_id WHERE consultation.tenant_id=? AND (${organizationClause}) AND (? IS NULL OR (?='recorded')=(recorded_judgment_case_id IS NOT NULL)) AND (?='' OR instr(lower(consultation.situation), lower(?))>0) ORDER BY (recorded_judgment_case_id IS NOT NULL), created_at DESC LIMIT ? OFFSET ?`,
+        `SELECT consultation.*, recorded.decision AS recorded_decision, recorded.reason AS recorded_reason, recorded.decided_on AS recorded_decided_on, (SELECT d.organization_id FROM judgment_case_decider jcd JOIN decider d ON d.id=jcd.decider_id WHERE jcd.judgment_case_id=recorded.id ORDER BY d.id LIMIT 1) AS recorded_organization_id, (SELECT json_group_array(name) FROM (SELECT c.name FROM judgment_case_criterion jcc JOIN judgment_criterion c ON c.id=jcc.criterion_id WHERE jcc.judgment_case_id=recorded.id ORDER BY jcc.rowid)) AS recorded_criteria, (SELECT json_group_array(d.id || char(1) || d.name || char(1) || o.name) FROM judgment_case_decider jcd JOIN decider d ON d.id=jcd.decider_id JOIN organization o ON o.id=d.organization_id WHERE jcd.judgment_case_id=recorded.id) AS recorded_deciders FROM consultation LEFT JOIN judgment_case recorded ON recorded.id=consultation.recorded_judgment_case_id AND recorded.tenant_id=consultation.tenant_id WHERE consultation.tenant_id=? AND (${organizationClause}) AND (? IS NULL OR (?='recorded')=(recorded_judgment_case_id IS NOT NULL)) AND (?='' OR instr(lower(consultation.situation), lower(?))>0) ORDER BY (recorded_judgment_case_id IS NOT NULL), created_at DESC LIMIT ? OFFSET ?`,
       )
       .bind(
         input.tenantId,
@@ -84,7 +103,7 @@ export class D1ConsultationRepository implements ConsultationRepository {
     return {
       items: await Promise.all(
         rows.results.map(async (row) =>
-          mapConsultation(row, await this.caseIds(String(row.id))),
+          mapConsultation(row, await this.matches(String(row.id))),
         ),
       ),
       total: Number(count?.total ?? 0),
@@ -104,12 +123,18 @@ export class D1ConsultationRepository implements ConsultationRepository {
           consultation.createdAt,
           consultation.recordedJudgment?.judgmentCaseId ?? null,
         ),
-      ...consultation.caseIds.map((caseId, index) =>
+      ...consultation.matches.map((match, index) =>
         this.database
           .prepare(
-            "INSERT INTO consultation_judgment_case (consultation_id,judgment_case_id,rank) SELECT ?,id,? FROM judgment_case WHERE id=? AND tenant_id=?",
+            "INSERT INTO consultation_judgment_case (consultation_id,judgment_case_id,rank,similarity) SELECT ?,id,?,? FROM judgment_case WHERE id=? AND tenant_id=?",
           )
-          .bind(consultation.id, index + 1, caseId, consultation.tenantId),
+          .bind(
+            consultation.id,
+            index + 1,
+            match.similarity,
+            match.judgmentCaseId,
+            consultation.tenantId,
+          ),
       ),
     ];
     if (this.database.batch) await this.database.batch(statements);
@@ -127,13 +152,16 @@ export class D1ConsultationRepository implements ConsultationRepository {
       )
       .run();
   }
-  private async caseIds(id: string) {
+  private async matches(id: string) {
     const rows = await this.database
       .prepare(
-        "SELECT judgment_case_id FROM consultation_judgment_case WHERE consultation_id=? ORDER BY rank",
+        "SELECT judgment_case_id, similarity FROM consultation_judgment_case WHERE consultation_id=? ORDER BY rank",
       )
       .bind(id)
       .all();
-    return rows.results.map((row) => String(row.judgment_case_id));
+    return rows.results.map((row) => ({
+      judgmentCaseId: String(row.judgment_case_id),
+      similarity: row.similarity === null ? null : String(row.similarity),
+    }));
   }
 }

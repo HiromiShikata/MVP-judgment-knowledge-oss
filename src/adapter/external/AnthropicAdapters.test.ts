@@ -40,8 +40,9 @@ const assertStrictJsonSchema = (value: unknown): void => {
 const assertCommonRequest = (
   parameters: Record<string, unknown>,
   maxTokens: number,
+  model = "claude-opus-5-6",
 ): void => {
-  expect(parameters.model).toBe("claude-opus-5-6");
+  expect(parameters.model).toBe(model);
   expect(parameters.thinking).toEqual({ type: "adaptive" });
   expect(parameters.output_config).toMatchObject({
     effort: "medium",
@@ -150,13 +151,41 @@ describe("AnthropicDocumentExtractionAdapter", () => {
 
 describe("AnthropicConsultationMatchingAdapter", () => {
   const candidates = [
-    { id: "case-1", situation: "一", decision: "二", reason: "三" },
-    { id: "case-2", situation: "四", decision: "五", reason: "六" },
-    { id: "case-3", situation: "七", decision: "八", reason: "九" },
+    {
+      id: "case-1",
+      situation: "一",
+      decision: "二",
+      reason: "三",
+      criteria: ["安全性"],
+      quote: "引用一",
+    },
+    {
+      id: "case-2",
+      situation: "四",
+      decision: "五",
+      reason: "六",
+      criteria: ["品質"],
+      quote: "引用二",
+    },
+    {
+      id: "case-3",
+      situation: "七",
+      decision: "八",
+      reason: "九",
+      criteria: ["費用"],
+      quote: "引用三",
+    },
   ];
 
   it("sends the matching request with exact settings and parses ids", async () => {
-    const client = createClient(JSON.stringify({ ids: ["case-2", "case-1"] }));
+    const client = createClient(
+      JSON.stringify({
+        matches: [
+          { id: "case-2", similarity: "同じ" },
+          { id: "case-1", similarity: "近い" },
+        ],
+      }),
+    );
     const result = await new AnthropicConsultationMatchingAdapter(
       client,
     ).rankJudgmentCases({
@@ -165,9 +194,12 @@ describe("AnthropicConsultationMatchingAdapter", () => {
       limit: 5,
     });
 
-    expect(result).toEqual(["case-2", "case-1"]);
+    expect(result).toEqual([
+      { id: "case-2", similarity: "同じ" },
+      { id: "case-1", similarity: "近い" },
+    ]);
     const parameters = client.calls[0] as Record<string, unknown>;
-    assertCommonRequest(parameters, 16000);
+    assertCommonRequest(parameters, 16000, "claude-sonnet-5-6");
     const messages = parameters.messages as { content: unknown[] }[];
     expect(messages).toHaveLength(1);
     expect(messages[0]?.content).toEqual([
@@ -175,11 +207,21 @@ describe("AnthropicConsultationMatchingAdapter", () => {
     ]);
     expect(JSON.stringify(parameters)).toContain("相談状況");
     expect(JSON.stringify(parameters)).toContain("case-3");
+    expect(parameters.system).toContain("判断軸");
+    expect(parameters.system).toContain("引用");
+    expect(JSON.stringify(parameters.system)).toContain("安全性");
   });
 
   it("drops unknown ids and cuts the ranked result to the requested limit", async () => {
     const client = createClient(
-      JSON.stringify({ ids: ["case-3", "unknown", "case-2", "case-1"] }),
+      JSON.stringify({
+        matches: [
+          { id: "case-3", similarity: "三" },
+          { id: "unknown", similarity: "不明" },
+          { id: "case-2", similarity: "二" },
+          { id: "case-1", similarity: "一" },
+        ],
+      }),
     );
     const result = await new AnthropicConsultationMatchingAdapter(
       client,
@@ -189,7 +231,37 @@ describe("AnthropicConsultationMatchingAdapter", () => {
       limit: 2,
     });
 
-    expect(result).toEqual(["case-3", "case-2"]);
+    expect(result).toEqual([
+      { id: "case-3", similarity: "三" },
+      { id: "case-2", similarity: "二" },
+    ]);
+  });
+
+  it("sends each attachment once as a typed content block without serializing attachment bytes", async () => {
+    const client = createClient(JSON.stringify({ matches: [] }));
+    await new AnthropicConsultationMatchingAdapter(client).rankJudgmentCases({
+      situation: "相談状況",
+      candidates,
+      limit: 5,
+      attachments: [
+        { kind: "image", mediaType: "image/png", data: new Uint8Array([1, 2]) },
+        { kind: "csv", fileName: "測定.csv", text: "時刻,値\n1,2" },
+      ],
+    });
+    const parameters = client.calls[0] as Record<string, unknown>;
+    const message = (parameters.messages as { content: unknown[] }[])[0];
+    expect(
+      message.content.filter(
+        (item) => (item as { type: string }).type === "image",
+      ),
+    ).toHaveLength(1);
+    expect(
+      message.content.filter(
+        (item) => (item as { type: string }).type === "text",
+      ),
+    ).toHaveLength(2);
+    expect(JSON.stringify(message.content[0])).not.toContain("測定.csv");
+    expect(JSON.stringify(message.content)).not.toContain("Uint8Array");
   });
 
   it("rejects every non-terminal matching stop reason", async () => {

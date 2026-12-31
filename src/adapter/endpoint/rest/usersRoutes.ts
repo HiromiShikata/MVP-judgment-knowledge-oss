@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppDependencies } from "../../../domain/usecase/adapter-interface/ports.js";
+import { tenantOwnerNames } from "../../../domain/usecase/tenantOwnerNames.js";
 import { userCreate } from "../../../domain/usecase/userCreate.js";
 import { userList } from "../../../domain/usecase/userList.js";
 import { userUpdate } from "../../../domain/usecase/userUpdate.js";
@@ -13,6 +14,18 @@ const ids = (value: unknown) =>
     : [];
 export const usersRoutes = (dependencies: AppDependencies) => {
   const app = new Hono();
+  app.get("/api/tenant-owners", async (c) => {
+    try {
+      return c.json(
+        await tenantOwnerNames(
+          dependencies,
+          token(c.req.header("cookie") ?? ""),
+        ),
+      );
+    } catch (error) {
+      return responseError(c, error);
+    }
+  });
   app.get("/api/users", async (c) => {
     try {
       return c.json(

@@ -124,7 +124,10 @@ const createBucket = (): R2Bucket => {
 
 const matchingStub: ConsultationMatchingPort = {
   async rankJudgmentCases({ candidates, limit }) {
-    return candidates.slice(0, limit).map((candidate) => candidate.id);
+    return candidates.slice(0, limit).map((candidate) => ({
+      id: candidate.id,
+      similarity: "同じ判断軸",
+    }));
   },
 };
 

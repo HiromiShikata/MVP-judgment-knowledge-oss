@@ -1,9 +1,26 @@
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { AccessDeniedNotice } from "./adapter/presentation/accessDenied";
+import {
+  protectedPageState,
+  requiredPermissionForPath,
+} from "./adapter/presentation/accessGate";
 import { AppLayout } from "./adapter/presentation/layout";
 import { paidRouteDecision } from "./adapter/presentation/paidRouteGate";
 import { usePaidSaasEnabled } from "./adapter/presentation/productName";
+import {
+  deleteSession,
+  updateSessionTenant,
+  useApi,
+} from "./adapter/repository/useApi";
 import {
   AccountSecurityPage,
   AuditLogPage,
@@ -37,10 +54,39 @@ import {
   UsagePage,
   UsersPage,
 } from "./screens";
+import type { Session } from "./shared/session";
 import "./styles.css";
 
 function Authenticated({ children }: { children: ReactNode }) {
-  return <AppLayout>{children}</AppLayout>;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const {
+    data: session,
+    loading,
+    error,
+  } = useApi<Session | null>("/api/session", null);
+  const required = requiredPermissionForPath(location.pathname);
+  const gate = protectedPageState(session, loading, null, required, error);
+  if (gate === "loading" || gate === "redirect") return null;
+  return (
+    <AppLayout
+      session={session}
+      pathname={location.pathname}
+      onTenantChange={(tenantId) => void updateSessionTenant(tenantId)}
+      onLogout={() => {
+        void deleteSession();
+        navigate("/login");
+      }}
+    >
+      {gate === "error" ? (
+        <p>読み込みに失敗しました。再読み込みしてください。</p>
+      ) : gate === "denied" ? (
+        <AccessDeniedNotice />
+      ) : (
+        children
+      )}
+    </AppLayout>
+  );
 }
 
 function PaidRoute({ children }: { children: ReactNode }) {

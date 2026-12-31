@@ -101,7 +101,8 @@ export class InMemoryTenantData implements TenantDataPort {
           id: consultation.id,
           askerId: consultation.askerId,
           situation: consultation.situation,
-          caseIds: consultation.caseIds,
+          matches: consultation.matches,
+          recordedJudgment: consultation.recordedJudgment,
           createdAt: consultation.createdAt,
         })),
     };

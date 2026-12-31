@@ -1,10 +1,14 @@
 import { Hono } from "hono";
 import type { AppDependencies } from "../../../domain/usecase/adapter-interface/ports.js";
+import { googleLoginAvailabilityGet } from "../../../domain/usecase/googleLoginAvailabilityGet.js";
 import { googleLoginCallback } from "../../../domain/usecase/googleLoginCallback.js";
 import { googleLoginStart } from "../../../domain/usecase/googleLoginStart.js";
 import { cookieValue, responseError } from "./routeSupport.js";
 export const googleLoginRoutes = (dependencies: AppDependencies) => {
   const app = new Hono();
+  app.get("/api/auth/google", (c) =>
+    c.json(googleLoginAvailabilityGet(dependencies)),
+  );
   app.get("/api/auth/google/start", (c) => {
     try {
       const state = googleLoginStart(

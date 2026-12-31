@@ -20,6 +20,14 @@ describe("administration REST API", () => {
       ownerPassword: "owner-isolation-password-123",
     });
     expect(created.status).toBe(201);
+    const tenants = await call(app, adminCookie, "GET", "/api/tenants");
+    expect((await tenants.json()).items).toContainEqual(
+      expect.objectContaining({
+        name: "テナントB",
+        ownerEmails: ["owner-isolation@example.com"],
+        ownerNames: ["分離オーナー"],
+      }),
+    );
     const ownerCookie = await loginAs(
       app,
       "owner-isolation@example.com",
@@ -100,7 +108,7 @@ describe("administration REST API", () => {
     );
     const organizations = await call(app, cookie, "GET", "/api/organizations");
     const organization = (await organizations.json()).items.find(
-      (item: { name: string }) => item.name === "eslint-plugin-no-new-date",
+      (item: { name: string }) => item.name === "sample-lint-rules",
     );
     const created = await call(app, cookie, "POST", "/api/users", {
       email: "new-user@example.com",
@@ -258,22 +266,21 @@ describe("administration REST API", () => {
     const cookie = await login(app);
     const roles = (await (await call(app, cookie, "GET", "/api/roles")).json())
       .items;
-    const superAdmin = await call(app, cookie, "GET", "/api/roles");
-    expect(
-      (await superAdmin.json()).items.some(
-        (role: { name: string }) => role.name === "SuperAdmin",
-      ),
-    ).toBe(false);
     const role = roles.find((item: { name: string }) => item.name === "Owner");
     const response = await call(app, cookie, "POST", "/api/users", {
       email: "super-target@example.com",
       name: "対象",
-      roleIds: [role.id, "superAdmin"],
+      roleIds: [role.id, "role-superAdmin"],
       organizationIds: [],
       viewableOrganizationIds: [],
       password: "super-target-password",
     });
-    expect(response.status).toBe(403);
+    expect({
+      hasSuperAdminRole: roles.some(
+        (role: { kind: string }) => role.kind === "superAdmin",
+      ),
+      assignmentStatus: response.status,
+    }).toEqual({ hasSuperAdminRole: false, assignmentStatus: 403 });
   });
 
   it("rejects PUT and DELETE for fixed roles", async () => {
@@ -384,7 +391,7 @@ describe("administration REST API", () => {
     const { app } = await createApiFixture();
     const cookie = await login(app);
     const content =
-      'name\r\neslint-plugin-no-new-date\r\n新CSV組織\r\n新CSV組織\r\n"引用,組織"\r\n';
+      'name\r\nsample-lint-rules\r\n新CSV組織\r\n新CSV組織\r\n"引用,組織"\r\n';
     const response = await call(app, cookie, "POST", "/api/csv-imports", {
       kind: "organizations",
       content: `\uFEFF${content}`,
@@ -404,7 +411,7 @@ describe("administration REST API", () => {
     const { app } = await createApiFixture();
     const cookie = await login(app);
     const content =
-      "email,name,roles,organizations,viewableOrganizations\r\nnew-csv@example.com,CSV利用者,Owner,eslint-plugin-no-new-date,eslint-plugin-no-new-date\r\nnew-csv@example.com,更新CSV利用者,Owner,eslint-plugin-no-new-date;gh-project-issue-opener-app,eslint-plugin-no-new-date\r\nnew-csv@example.com,更新CSV利用者,Owner,eslint-plugin-no-new-date;gh-project-issue-opener-app,eslint-plugin-no-new-date\r\nbad-csv@example.com,不正利用者,UnknownRole,eslint-plugin-no-new-date,eslint-plugin-no-new-date\r\n";
+      "email,name,roles,organizations,viewableOrganizations\r\nnew-csv@example.com,CSV利用者,Owner,sample-lint-rules,sample-lint-rules\r\nnew-csv@example.com,更新CSV利用者,Owner,sample-lint-rules;sample-task-viewer-app,sample-lint-rules\r\nnew-csv@example.com,更新CSV利用者,Owner,sample-lint-rules;sample-task-viewer-app,sample-lint-rules\r\nbad-csv@example.com,不正利用者,UnknownRole,sample-lint-rules,sample-lint-rules\r\n";
     const response = await call(app, cookie, "POST", "/api/csv-imports", {
       kind: "users",
       content,

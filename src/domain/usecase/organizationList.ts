@@ -28,6 +28,29 @@ export const organizationList = async (
     limit,
     offset,
   });
+  const judgmentCases =
+    await dependencies.judgmentCaseRepository.listJudgmentCases({
+      tenantId,
+      viewableOrganizationIds: manage
+        ? null
+        : auth.user.viewableOrganizationIds,
+      organizationId: null,
+      criterionId: null,
+      documentId: null,
+      query: "",
+      limit: 10000,
+      offset: 0,
+    });
+  const documents = await dependencies.documentRepository.listDocuments({
+    tenantId,
+    status: null,
+    query: "",
+    limit: 10000,
+    offset: 0,
+  });
+  const documentsById = new Map(
+    documents.items.map((document) => [document.id, document]),
+  );
   const items = await Promise.all(
     page.items.map(async (organization) => ({
       id: organization.id,
@@ -40,6 +63,24 @@ export const organizationList = async (
         await dependencies.organizationRepository.countOrganizationJudgmentCases(
           organization.id,
         ),
+      documentTitles: [
+        ...new Set(
+          judgmentCases.items
+            .filter((judgmentCase) =>
+              judgmentCase.deciders.some(
+                (decider) => decider.organizationId === organization.id,
+              ),
+            )
+            .map((judgmentCase) =>
+              judgmentCase.documentId
+                ? documentsById.get(judgmentCase.documentId)?.title
+                : null,
+            )
+            .filter(
+              (title): title is string => title !== undefined && title !== null,
+            ),
+        ),
+      ].sort(),
     })),
   );
   return { items, total: page.total };

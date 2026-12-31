@@ -25,7 +25,13 @@ const protectedEndpoints = [
     "PUT",
     "/api/consultations/consultation-id/judgment",
     "recordJudgment",
-    { decision: "判断", reason: "理由" },
+    {
+      decision: "判断",
+      reason: "理由",
+      organizationId: "organization-id",
+      criterionIds: ["criterion-id"],
+      newCriterionNames: [],
+    },
   ],
   ["GET", "/api/documents", "registerDocuments", undefined],
   [

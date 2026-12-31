@@ -129,7 +129,12 @@ describe("REST response shapes", () => {
       "totpEnabled",
       "user",
     ]);
-    expect(keys(session.user)).toEqual(["email", "id", "name"]);
+    expect(keys(session.user)).toEqual([
+      "email",
+      "id",
+      "name",
+      "organizationIds",
+    ]);
     expect(keys(session.tenant)).toEqual(["id", "name"]);
     expect(keys(session.tenants[0])).toEqual(["id", "name"]);
   });
@@ -145,7 +150,7 @@ describe("REST response shapes", () => {
       "totpEnabled",
       "user",
     ]);
-    expect(keys(me.user)).toEqual(["email", "id", "name"]);
+    expect(keys(me.user)).toEqual(["email", "id", "name", "organizationIds"]);
   });
 
   it("returns the me keys from PUT /api/me", async () => {
@@ -161,7 +166,12 @@ describe("REST response shapes", () => {
       "totpEnabled",
       "user",
     ]);
-    expect(keys(meUpdate.user)).toEqual(["email", "id", "name"]);
+    expect(keys(meUpdate.user)).toEqual([
+      "email",
+      "id",
+      "name",
+      "organizationIds",
+    ]);
   });
 
   it("returns an array from GET /api/permissions", async () => {
@@ -268,6 +278,7 @@ describe("REST response shapes", () => {
     ).json();
     expect(keys(organizations)).toEqual(["items", "total"]);
     expect(keys(organizations.items[0])).toEqual([
+      "documentTitles",
       "id",
       "judgmentCaseCount",
       "name",
@@ -366,6 +377,7 @@ describe("REST response shapes", () => {
       "id",
       "name",
       "ownerEmails",
+      "ownerNames",
       "userCount",
     ]);
   });
@@ -385,6 +397,7 @@ describe("REST response shapes", () => {
     expect(keys(cases.items[0])).toEqual([
       "citation",
       "criteria",
+      "decidedOn",
       "deciders",
       "decision",
       "id",
@@ -416,6 +429,7 @@ describe("REST response shapes", () => {
     expect(keys(judgmentCase)).toEqual([
       "citation",
       "criteria",
+      "decidedOn",
       "deciders",
       "decision",
       "id",
@@ -458,10 +472,12 @@ describe("REST response shapes", () => {
     expect(keys(consultation.judgmentCases[0])).toEqual([
       "citation",
       "criteria",
+      "decidedOn",
       "deciders",
       "decision",
       "id",
       "reason",
+      "similarity",
       "situation",
     ]);
   });
@@ -500,16 +516,37 @@ describe("REST response shapes", () => {
 
   it("returns the recorded judgment keys from PUT /api/consultations/:id/judgment", async () => {
     const { app, cookie } = await setup();
-    const consultation = await createConsultation(app, cookie);
+    const role = await (
+      await call(app, cookie, "POST", "/api/roles", {
+        name: "記録形状ロール",
+        permissions: [
+          "consult",
+          "recordJudgment",
+          "viewJudgmentCases",
+          "viewJudgmentCriteria",
+        ],
+      })
+    ).json();
+    const organization = await createOrganization(app, cookie);
+    await createUser(app, cookie, role.id, organization.id);
+    const recorderCookie = await loginAs(
+      app,
+      "shape-user@example.com",
+      "shape-password-123",
+    );
+    const consultation = await createConsultation(app, recorderCookie);
     const judgment = await (
       await call(
         app,
-        cookie,
+        recorderCookie,
         "PUT",
         `/api/consultations/${consultation.id}/judgment`,
         {
           decision: "形状判断",
           reason: "形状理由",
+          organizationId: organization.id,
+          criterionIds: [],
+          newCriterionNames: ["形状軸"],
         },
       )
     ).json();
@@ -522,8 +559,12 @@ describe("REST response shapes", () => {
       "situation",
     ]);
     expect(keys(judgment.recordedJudgment)).toEqual([
+      "criteria",
+      "decidedOn",
+      "deciders",
       "decision",
       "judgmentCaseId",
+      "organizationId",
       "reason",
     ]);
   });

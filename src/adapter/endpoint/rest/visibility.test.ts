@@ -7,8 +7,8 @@ import {
   seedJudgmentCases,
 } from "./testSupport/apiFixture.js";
 
-const viewableOrganization = "eslint-plugin-no-new-date";
-const otherOrganization = "gh-project-issue-opener-app";
+const viewableOrganization = "sample-lint-rules";
+const otherOrganization = "sample-task-viewer-app";
 
 const casesOf = (organization: string) =>
   seedJudgmentCases.filter((item) => item.organization === organization);
@@ -115,6 +115,50 @@ describe("judgment knowledge visibility REST API", () => {
           name: viewableOrganization,
           userCount: 0,
           judgmentCaseCount: viewableCases.length,
+          documentTitles: [
+            ...new Set(viewableCases.map((item) => item.sourceTitle)),
+          ].sort(),
+        },
+      ],
+    });
+  });
+
+  it("returns no document titles for a visible organization without documents", async () => {
+    const { app } = await createApiFixture();
+    const adminCookie = await loginAs(
+      app,
+      "admin@example.com",
+      "correct-password-123",
+    );
+    const organizationResponse = await call(
+      app,
+      adminCookie,
+      "POST",
+      "/api/organizations",
+      { name: "empty-document-organization" },
+    );
+    expect(organizationResponse.status).toBe(201);
+    await createUserWithPermissions(app, adminCookie, {
+      email: "empty-document-viewer@example.com",
+      permissions: ["viewJudgmentCases"],
+      viewableOrganizationNames: ["empty-document-organization"],
+      organizationNames: [],
+    });
+    const viewerCookie = await loginAs(
+      app,
+      "empty-document-viewer@example.com",
+      "viewer-password-123",
+    );
+
+    const response = await call(app, viewerCookie, "GET", "/api/organizations");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      total: 1,
+      items: [
+        {
+          name: "empty-document-organization",
+          documentTitles: [],
         },
       ],
     });
@@ -256,5 +300,212 @@ describe("judgment knowledge visibility REST API", () => {
       total: viewableCases.length,
       items: [{ situation: all[1]?.situation }],
     });
+  });
+
+  it("lists a recorded judgment with organization, date and axis for viewers", async () => {
+    const { app } = await createApiFixture();
+    const adminCookie = await loginAs(
+      app,
+      "admin@example.com",
+      "correct-password-123",
+    );
+    const recorderCookie = await createUserWithPermissions(app, adminCookie, {
+      email: "visibility-recorder@example.com",
+      permissions: ["consult", "recordJudgment", "viewJudgmentCases"],
+      viewableOrganizationNames: [viewableOrganization],
+      organizationNames: [viewableOrganization],
+    });
+    const organizations = await call(
+      app,
+      adminCookie,
+      "GET",
+      "/api/organizations",
+    );
+    const organizationId = (await organizations.json()).items.find(
+      (item: { name: string }) => item.name === viewableOrganization,
+    ).id;
+    const consultation = await call(
+      app,
+      recorderCookie,
+      "POST",
+      "/api/consultations",
+      {
+        situation: "可視な記録の状況",
+      },
+    );
+    const consultationId = (await consultation.json()).id;
+    const recorded = await call(
+      app,
+      recorderCookie,
+      "PUT",
+      `/api/consultations/${consultationId}/judgment`,
+      {
+        decision: "可視な判断",
+        reason: "可視な理由",
+        organizationId,
+        criterionIds: [],
+        newCriterionNames: ["可視な軸"],
+      },
+    );
+    expect(recorded.status).toBe(200);
+    const caseId = (await recorded.json()).recordedJudgment.judgmentCaseId;
+    const viewerCookie = await createUserWithPermissions(app, adminCookie, {
+      email: "visibility-viewer@example.com",
+      permissions: ["viewJudgmentCases", "viewJudgmentCriteria"],
+      viewableOrganizationNames: [viewableOrganization],
+      organizationNames: [],
+    });
+    const list = await call(app, viewerCookie, "GET", "/api/judgment-cases");
+    expect((await list.json()).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: caseId,
+          decision: "可視な判断",
+          decidedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          deciders: [
+            expect.objectContaining({ organizationName: viewableOrganization }),
+          ],
+          criteria: ["可視な軸"],
+        }),
+      ]),
+    );
+    const detail = await call(
+      app,
+      viewerCookie,
+      "GET",
+      `/api/judgment-cases/${caseId}`,
+    );
+    expect(await detail.json()).toMatchObject({
+      id: caseId,
+      decidedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      deciders: [
+        expect.objectContaining({ organizationName: viewableOrganization }),
+      ],
+      criteria: ["可視な軸"],
+    });
+    const criteria = await call(
+      app,
+      viewerCookie,
+      "GET",
+      "/api/judgment-criteria",
+    );
+    const criteriaBody = await criteria.json();
+    expect(criteriaBody.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "可視な軸",
+          judgmentCaseCount: expect.any(Number),
+        }),
+      ]),
+    );
+    const criterionId = criteriaBody.items.find(
+      (item: { name: string }) => item.name === "可視な軸",
+    ).id;
+    const filtered = await call(
+      app,
+      viewerCookie,
+      "GET",
+      `/api/judgment-cases?organization=${organizationId}&criterion=${criterionId}`,
+    );
+    expect(
+      (await filtered.json()).items.map((item: { id: string }) => item.id),
+    ).toContain(caseId);
+    const hiddenViewerCookie = await createUserWithPermissions(
+      app,
+      adminCookie,
+      {
+        email: "visibility-hidden@example.com",
+        permissions: ["viewJudgmentCases", "viewJudgmentCriteria"],
+        viewableOrganizationNames: [otherOrganization],
+        organizationNames: [],
+      },
+    );
+    await expect(
+      (
+        await call(app, hiddenViewerCookie, "GET", "/api/judgment-cases")
+      ).json(),
+    ).resolves.not.toMatchObject({
+      items: expect.arrayContaining([expect.objectContaining({ id: caseId })]),
+    });
+    expect(
+      (
+        await call(
+          app,
+          hiddenViewerCookie,
+          "GET",
+          `/api/judgment-cases/${caseId}`,
+        )
+      ).status,
+    ).toBe(404);
+  });
+
+  it("does not return a recorded judgment to a user in another tenant", async () => {
+    const { app } = await createApiFixture();
+    const adminCookie = await loginAs(
+      app,
+      "admin@example.com",
+      "correct-password-123",
+    );
+    const recorderCookie = await createUserWithPermissions(app, adminCookie, {
+      email: "tenant-a-recorder@example.com",
+      permissions: ["consult", "recordJudgment"],
+      viewableOrganizationNames: [viewableOrganization],
+      organizationNames: [viewableOrganization],
+    });
+    const organizations = await call(
+      app,
+      adminCookie,
+      "GET",
+      "/api/organizations",
+    );
+    const organizationId = (await organizations.json()).items.find(
+      (item: { name: string }) => item.name === viewableOrganization,
+    ).id;
+    const consultation = await call(
+      app,
+      recorderCookie,
+      "POST",
+      "/api/consultations",
+      {
+        situation: "テナント分離の記録",
+      },
+    );
+    const consultationId = (await consultation.json()).id;
+    const recorded = await call(
+      app,
+      recorderCookie,
+      "PUT",
+      `/api/consultations/${consultationId}/judgment`,
+      {
+        decision: "テナントAの判断",
+        reason: "テナントAの理由",
+        organizationId,
+        criterionIds: [],
+        newCriterionNames: ["テナントAの軸"],
+      },
+    );
+    const caseId = (await recorded.json()).recordedJudgment.judgmentCaseId;
+    const tenant = await call(app, adminCookie, "POST", "/api/tenants", {
+      name: "テナントB分離確認",
+      ownerEmail: "tenant-b-owner@example.com",
+      ownerName: "テナントB所有者",
+      ownerPassword: "tenant-b-owner-password",
+    });
+    expect(tenant.status).toBe(201);
+    const tenantBCookie = await loginAs(
+      app,
+      "tenant-b-owner@example.com",
+      "tenant-b-owner-password",
+    );
+    await expect(
+      (await call(app, tenantBCookie, "GET", "/api/judgment-cases")).json(),
+    ).resolves.toMatchObject({
+      total: 0,
+      items: [],
+    });
+    expect(
+      (await call(app, tenantBCookie, "GET", `/api/judgment-cases/${caseId}`))
+        .status,
+    ).toBe(404);
   });
 });

@@ -1,47 +1,110 @@
+import {
+  Building2,
+  Clock3,
+  CreditCard,
+  Download,
+  FileText,
+  Gauge,
+  Globe2,
+  Home,
+  KeyRound,
+  List,
+  Lock,
+  LogOut,
+  Menu,
+  MessageCircle,
+  ScrollText,
+  Settings,
+  Shield,
+  Tag,
+  UserCircle,
+  Users,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { signedInLandingPath } from "../../screens/signup/domain/signupLanding";
+import type { Session as SessionBase } from "../../shared/session";
 import { useProductName } from "./productName";
 import { SessionPermissionsContext } from "./sessionPermissions";
 import { visibleSidebarGroups } from "./sidebarLinks";
 import { Button } from "./ui";
 
-type Session = {
-  user: { name: string };
-  tenant: { id: string; name: string } | null;
-  isSuperAdmin: boolean;
-  permissions: string[];
-  tenants: { id: string; name: string }[];
-  paidSaasEnabled: boolean;
+const linkIcons: Record<string, typeof Gauge> = {
+  "/": Home,
+  "/consultations/new": MessageCircle,
+  "/consultations": Clock3,
+  "/judgment-cases": List,
+  "/judgment-criteria": Tag,
+  "/documents": FileText,
+  "/users": Users,
+  "/organizations": Building2,
+  "/roles": Shield,
+  "/settings": Settings,
+  "/tenants": Globe2,
+  "/account-security": Lock,
+  "/subscription": CreditCard,
+  "/usage": Gauge,
+  "/tenant-export": Download,
+  "/sso-settings": KeyRound,
+  "/audit-log": ScrollText,
+};
+
+type Session = SessionBase & {
+  paidSaasEnabled?: boolean;
   subscriptionStatus?: string | null;
 };
 export function Sidebar({
   open,
   onNavigate,
   session,
+  pathname,
+  onTenantChange,
 }: {
   open: boolean;
   onNavigate?: () => void;
   session: Session | null;
+  pathname: string;
+  onTenantChange: (tenantId: string) => void;
 }) {
-  const location = useLocation();
   return (
     <aside className={open ? "sidebar open" : "sidebar"}>
-      <nav>
+      <nav className="nav">
+        {session?.isSuperAdmin && (
+          <label className="mobile-tenant-select">
+            テナント
+            <select
+              aria-label="テナント"
+              value={session.tenant?.id ?? ""}
+              onChange={(event) => {
+                onTenantChange(event.target.value);
+              }}
+            >
+              {session.tenants.map((tenant) => (
+                <option value={tenant.id} key={tenant.id}>
+                  {tenant.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {visibleSidebarGroups(session?.paidSaasEnabled ?? false, session).map(
           (group) => (
             <div key={group.title}>
-              <div className="nav-group">{group.title}</div>
-              {group.links.map(([to, label]) => (
-                <Link
-                  key={to}
-                  to={to}
-                  onClick={onNavigate}
-                  className={location.pathname === to ? "active" : ""}
-                >
-                  {label}
-                </Link>
-              ))}
+              <div className="grp">{group.title}</div>
+              {group.links.map(([to, label]) => {
+                const Icon = linkIcons[to];
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    onClick={onNavigate}
+                    className={pathname === to ? "active" : ""}
+                  >
+                    <Icon className="i" aria-hidden="true" />
+                    <span>{label}</span>
+                  </Link>
+                );
+              })}
             </div>
           ),
         )}
@@ -52,91 +115,108 @@ export function Sidebar({
 export function Header({
   onMenu,
   session,
+  onTenantChange,
+  onLogout,
 }: {
   onMenu: () => void;
   session: Session | null;
+  onTenantChange: (tenantId: string) => void;
+  onLogout: () => void;
 }) {
-  const navigate = useNavigate();
-  const productName = useProductName();
   return (
-    <header className="header">
+    <header className="header top">
       <Button className="menu-button" aria-label="メニュー" onClick={onMenu}>
-        ☰
+        <Menu aria-hidden="true" />
       </Button>
       <Link to="/" className="brand">
-        {productName}
+        設計判断ライブラリ
       </Link>
-      <span className="header-spacer" />
+      <span className="header-spacer spacer" />
       {session?.isSuperAdmin && (
-        <label className="tenant-select">
-          テナント
-          <select
-            className="tenant-select-control"
-            aria-label="テナント"
-            value={session.tenant?.id ?? ""}
-            onChange={(event) => {
-              void fetch("/api/session/tenant", {
-                method: "PUT",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ tenantId: event.target.value }),
-              }).then(() => window.location.reload());
-            }}
-          >
-            {session.tenants.map((tenant) => (
-              <option value={tenant.id} key={tenant.id}>
-                {tenant.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <select
+          className="tenant-select-control tsel"
+          aria-label="テナント"
+          value={session.tenant?.id ?? ""}
+          onChange={(event) => {
+            onTenantChange(event.target.value);
+          }}
+        >
+          {session.tenants.map((tenant) => (
+            <option value={tenant.id} key={tenant.id}>
+              {tenant.name}
+            </option>
+          ))}
+        </select>
       )}
-      <span className="user-name">{session?.user.name}</span>
+      <span className="user-name user">
+        <UserCircle className="i" aria-hidden="true" />
+        <span>{session?.user.name}</span>
+      </span>
       <Button
-        onClick={() => {
-          void fetch("/api/session", { method: "DELETE" });
-          navigate("/login");
-        }}
+        className="btn-icon"
+        aria-label="ログアウト"
+        title="ログアウト"
+        onClick={onLogout}
       >
-        ログアウト
+        <LogOut aria-hidden="true" />
       </Button>
     </header>
   );
 }
-export function AppLayout({ children }: { children: ReactNode }) {
+export function AppLayout({
+  children,
+  session,
+  pathname,
+  onTenantChange,
+  onLogout,
+}: {
+  children: ReactNode;
+  session: Session | null;
+  pathname: string;
+  onTenantChange: (tenantId: string) => void;
+  onLogout: () => void;
+}) {
   const productName = useProductName();
   const [open, setOpen] = useState(false);
   useEffect(() => {
     document.title = productName;
   }, [productName]);
-  const [session, setSession] = useState<Session | null>(null);
-  const [landing, setLanding] = useState<"/signup/plan" | null>(null);
-  useEffect(() => {
-    void fetch("/api/session")
-      .then((response) =>
-        response.ok ? (response.json() as Promise<Session>) : null,
-      )
-      .then((loaded) => {
-        setSession(loaded);
-        if (loaded === null) return;
-        const path = signedInLandingPath(loaded);
-        if (path !== "/") setLanding(path);
-      });
-  }, []);
-  if (landing !== null) return <Navigate to={landing} replace />;
+  const landingPath = session === null ? "/" : signedInLandingPath(session);
+  if (landingPath !== "/") return <Navigate to={landingPath} replace />;
   return (
     <SessionPermissionsContext.Provider value={session?.permissions ?? []}>
-      <div className="app-shell">
-        <Header session={session} onMenu={() => setOpen(!open)} />
+      <div className="app-shell app">
+        <Header
+          session={session}
+          onMenu={() => setOpen(!open)}
+          onTenantChange={onTenantChange}
+          onLogout={onLogout}
+        />
+        <main className="content">{children}</main>
         <Sidebar
           session={session}
           open={open}
+          pathname={pathname}
+          onTenantChange={onTenantChange}
           onNavigate={() => setOpen(false)}
         />
-        <main className="content">{children}</main>
       </div>
     </SessionPermissionsContext.Provider>
   );
 }
+const icons: Record<string, typeof Gauge> = {
+  ダッシュボード: Gauge,
+  相談: MessageCircle,
+  相談の履歴: Clock3,
+  判断の事例: List,
+  判断軸: Tag,
+  資料: FileText,
+  利用者: Users,
+  組織: Building2,
+  ロール: Shield,
+  設定: Settings,
+  テナント: Globe2,
+};
 export function Page({
   title,
   children,
@@ -146,13 +226,18 @@ export function Page({
   children: ReactNode;
   actions?: ReactNode;
 }) {
+  const Icon = icons[title] ?? Gauge;
   return (
     <>
       <div className="page-head">
-        <h1>{title}</h1>
-        {actions}
+        <h1 className="page-title">
+          <Icon className="i" aria-hidden="true" />
+          <span>{title}</span>
+        </h1>
+        {actions && <div className="actions">{actions}</div>}
       </div>
       {children}
     </>
   );
 }
+export { Button } from "../../components/ui/button";

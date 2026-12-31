@@ -52,7 +52,7 @@ const deleteTenantData = async (
     subscription.tenantId,
   );
   for (const documentId of documentIds)
-    await dependencies.fileStorage.delete(documentId);
+    await dependencies.fileStorage.deleteFile(documentId);
   await dependencies.tenantData.deleteAll(subscription.tenantId);
   await dependencies.tenantSubscriptionRepository.deleteTenantSubscription(
     subscription.tenantId,

@@ -12,6 +12,8 @@ const createSqliteDatabase = (): DatabaseSync => {
   const database = new DatabaseSync(":memory:");
   database.exec(migrationSql("0001_init.sql"));
   database.exec(migrationSql("0002_runtime.sql"));
+  database.exec(migrationSql("0003_attachments.sql"));
+  database.exec(migrationSql("0004_consultation_similarity.sql"));
   return database;
 };
 
@@ -109,4 +111,20 @@ describe("D1ConsultationRepository.listConsultations against the D1 schema migra
       );
     },
   );
+
+  it("persists and returns similarity for every ranked consultation match", async () => {
+    const database = createSqliteDatabase();
+    seedTenantWithConsultations(database);
+    database.exec(
+      "INSERT INTO consultation_judgment_case (consultation_id, judgment_case_id, rank, similarity) VALUES ('consultation-open', 'case-1', 1, '同じ判断軸')",
+    );
+    const repository = new D1ConsultationRepository(asD1Database(database));
+    const consultation = (await repository.findConsultationById(
+      "tenant-1",
+      "consultation-open",
+    )) as unknown as { matches?: unknown } | null;
+    expect(consultation?.matches).toEqual([
+      { judgmentCaseId: "case-1", similarity: "同じ判断軸" },
+    ]);
+  });
 });

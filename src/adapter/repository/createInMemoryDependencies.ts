@@ -6,6 +6,7 @@ import { defaultProductName } from "../config/parsePaidSaasConfig.js";
 import { InMemoryPasswordHasher } from "../security/InMemoryPasswordHasher.js";
 import { InMemoryAuditLogEntryRepository } from "./InMemoryAuditLogEntryRepository.js";
 import { InMemoryClock } from "./InMemoryClock.js";
+import { InMemoryConsultationAttachmentRepository } from "./InMemoryConsultationAttachmentRepository.js";
 import { InMemoryConsultationRepository } from "./InMemoryConsultationRepository.js";
 import { InMemoryDocumentRepository } from "./InMemoryDocumentRepository.js";
 import { InMemoryErrorNotificationRepository } from "./InMemoryErrorNotificationRepository.js";
@@ -47,7 +48,7 @@ const matcher: ConsultationMatchingPort = {
       .filter((c) => c.n > 0)
       .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
       .slice(0, limit)
-      .map((c) => c.id);
+      .map((c) => ({ id: c.id, similarity: "" }));
   },
 };
 export const createInMemoryDependencies = (
@@ -60,6 +61,7 @@ export const createInMemoryDependencies = (
     cases?: import("../../domain/entity/JudgmentCase.js").JudgmentCase[];
     documents?: import("../../domain/entity/Document.js").Document[];
     consultations?: import("../../domain/entity/Consultation.js").Consultation[];
+    attachments?: import("../../domain/entity/ConsultationAttachment.js").ConsultationAttachment[];
     files?: Map<string, Uint8Array>;
   } = {},
 ): AppDependencies => {
@@ -75,6 +77,7 @@ export const createInMemoryDependencies = (
   const cases = overrides.cases ?? [];
   const documents = overrides.documents ?? [];
   const consultations = overrides.consultations ?? [];
+  const attachments = overrides.attachments ?? [];
   const files = overrides.files ?? new Map<string, Uint8Array>();
   const userRepository = new InMemoryUserRepository(users);
   const roleRepository = new InMemoryRoleRepository(roles);
@@ -114,6 +117,8 @@ export const createInMemoryDependencies = (
       consultations,
       users,
     ),
+    consultationAttachmentRepository:
+      new InMemoryConsultationAttachmentRepository(attachments),
     fileStorage: new InMemoryFileStorage(files),
     documentExtraction: null,
     consultationMatching: matcher,

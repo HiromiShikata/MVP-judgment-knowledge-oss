@@ -194,22 +194,61 @@ export class D1JudgmentCaseRepository implements JudgmentCaseRepository {
     else for (const statement of statements) await statement.run();
   }
   async updateJudgmentCase(judgmentCase: JudgmentCase): Promise<void> {
-    await this.database
-      .prepare(
-        "UPDATE judgment_case SET pdf_page=?,decided_on=?,situation=?,decision=?,reason=?,quote=?,status=? WHERE tenant_id=? AND id=?",
-      )
-      .bind(
-        judgmentCase.page,
-        judgmentCase.decidedOn,
-        judgmentCase.situation,
-        judgmentCase.decision,
-        judgmentCase.reason,
-        judgmentCase.quote,
-        judgmentCase.status,
-        judgmentCase.tenantId,
-        judgmentCase.id,
-      )
-      .run();
+    const statements = [
+      this.database
+        .prepare(
+          "UPDATE judgment_case SET pdf_page=?,decided_on=?,situation=?,decision=?,reason=?,quote=?,status=? WHERE tenant_id=? AND id=?",
+        )
+        .bind(
+          judgmentCase.page,
+          judgmentCase.decidedOn,
+          judgmentCase.situation,
+          judgmentCase.decision,
+          judgmentCase.reason,
+          judgmentCase.quote,
+          judgmentCase.status,
+          judgmentCase.tenantId,
+          judgmentCase.id,
+        ),
+      this.database
+        .prepare("DELETE FROM judgment_case_decider WHERE judgment_case_id=?")
+        .bind(judgmentCase.id),
+      this.database
+        .prepare(
+          "DELETE FROM decider WHERE tenant_id=? AND NOT EXISTS (SELECT 1 FROM judgment_case_decider WHERE judgment_case_decider.decider_id=decider.id)",
+        )
+        .bind(judgmentCase.tenantId),
+      this.database
+        .prepare("DELETE FROM judgment_case_criterion WHERE judgment_case_id=?")
+        .bind(judgmentCase.id),
+      ...judgmentCase.deciders.flatMap((decider) => [
+        this.database
+          .prepare(
+            "INSERT OR IGNORE INTO decider (id,tenant_id,organization_id,name) SELECT ?,tenant_id,?,? FROM organization WHERE id=? AND tenant_id=?",
+          )
+          .bind(
+            decider.id,
+            decider.organizationId,
+            decider.name,
+            decider.organizationId,
+            judgmentCase.tenantId,
+          ),
+        this.database
+          .prepare(
+            "INSERT INTO judgment_case_decider (judgment_case_id,decider_id) VALUES (?,?)",
+          )
+          .bind(judgmentCase.id, decider.id),
+      ]),
+      ...judgmentCase.criteriaIds.map((criterionId) =>
+        this.database
+          .prepare(
+            "INSERT INTO judgment_case_criterion (judgment_case_id,criterion_id) SELECT ?,id FROM judgment_criterion WHERE id=? AND tenant_id=?",
+          )
+          .bind(judgmentCase.id, criterionId, judgmentCase.tenantId),
+      ),
+    ];
+    if (this.database.batch) await this.database.batch(statements);
+    else for (const statement of statements) await statement.run();
   }
   async listJudgmentCasesByDocument(tenantId: string, documentId: string) {
     const rows = await this.database

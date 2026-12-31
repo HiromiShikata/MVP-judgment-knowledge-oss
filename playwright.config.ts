@@ -15,13 +15,29 @@ const runsProject = (name: string): boolean =>
 if (runsProject("paid-saas")) {
   process.env.E2E_MAIL_DIR ??= mkdtempSync(join(tmpdir(), "paid-saas-mail-"));
 }
+
 const mvpServer = {
   command: "pnpm run e2e:server",
-  port,
+  url: `http://127.0.0.1:${port}/login`,
   reuseExistingServer: false,
   env: {
-    ...process.env,
     E2E_PORT: String(port),
+    E2E_PASSWORD: password,
+    E2E_PREPARED_DIR:
+      process.env.E2E_PREPARED_DIR ?? `${process.cwd()}/.e2e-prepared`,
+    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? "",
+    GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ?? "",
+  },
+};
+
+const paidServer = {
+  command: "pnpm run e2e:server:paid-saas",
+  port: paidPort,
+  reuseExistingServer: true,
+  timeout: 600_000,
+  env: {
+    ...process.env,
+    E2E_PAID_PORT: String(paidPort),
     E2E_PASSWORD: password,
   },
 };
@@ -29,28 +45,15 @@ const mvpServer = {
 export default defineConfig({
   testDir: "e2e",
   retries: 0,
+  fullyParallel: true,
   webServer: [
     ...(runsProject("mvp") ? [mvpServer] : []),
-    ...(runsProject("paid-saas")
-      ? [
-          {
-            command: "pnpm run e2e:server:paid-saas",
-            port: paidPort,
-            reuseExistingServer: true,
-            timeout: 600_000,
-            env: {
-              ...process.env,
-              E2E_PAID_PORT: String(paidPort),
-              E2E_PASSWORD: password,
-            },
-          },
-        ]
-      : []),
+    ...(runsProject("paid-saas") ? [paidServer] : []),
   ],
   projects: [
     {
       name: "mvp",
-      testMatch: "mvp.spec.ts",
+      testIgnore: /paid-saas.*\.spec\.ts$/,
       use: {
         ...devices["Desktop Chrome"],
         browserName: "chromium",

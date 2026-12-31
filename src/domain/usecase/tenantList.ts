@@ -28,6 +28,11 @@ export const tenantList = async (
             user.roleIds.some((id) => ownerRoleIds.includes(id)),
           )
           .map((user) => user.email),
+        ownerNames: users.items
+          .filter((user) =>
+            user.roleIds.some((id) => ownerRoleIds.includes(id)),
+          )
+          .map((user) => user.name),
       };
     }),
   );

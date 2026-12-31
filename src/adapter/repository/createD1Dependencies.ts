@@ -19,6 +19,7 @@ import { StripePaymentAdapter } from "../external/StripePaymentAdapter.js";
 import { SystemClock } from "../external/SystemClock.js";
 import { Pbkdf2PasswordHasher } from "../security/Pbkdf2PasswordHasher.js";
 import { D1AuditLogEntryRepository } from "./D1AuditLogEntryRepository.js";
+import { D1ConsultationAttachmentRepository } from "./D1ConsultationAttachmentRepository.js";
 import { D1ConsultationRepository } from "./D1ConsultationRepository.js";
 import { D1DocumentRepository } from "./D1DocumentRepository.js";
 import { D1ErrorNotificationRepository } from "./D1ErrorNotificationRepository.js";
@@ -61,7 +62,7 @@ export type D1Database = D1DatabaseLike;
 export type R2Bucket = {
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
   put(key: string, value: ArrayBuffer | Uint8Array): Promise<unknown>;
-  delete(key: string): Promise<unknown>;
+  delete(key: string): Promise<void>;
 };
 export type WorkerEnv = PaidSaasEnv &
   SesMailEnv & {
@@ -159,6 +160,9 @@ export const createD1Dependencies = (
     judgmentCriterionRepository: new D1JudgmentCriterionRepository(env.DB),
     documentRepository: new D1DocumentRepository(env.DB),
     consultationRepository: new D1ConsultationRepository(env.DB),
+    consultationAttachmentRepository: new D1ConsultationAttachmentRepository(
+      env.DB,
+    ),
     fileStorage: new R2FileStorage(env.DOCUMENTS),
     documentExtraction: hasDocumentExtraction
       ? (ports.documentExtraction ?? null)

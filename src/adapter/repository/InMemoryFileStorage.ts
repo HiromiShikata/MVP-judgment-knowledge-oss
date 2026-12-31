@@ -7,7 +7,7 @@ export class InMemoryFileStorage implements FileStorage {
   async putFile(key: string, value: Uint8Array) {
     this.files.set(key, value);
   }
-  async delete(key: string) {
+  async deleteFile(key: string) {
     this.files.delete(key);
   }
 }

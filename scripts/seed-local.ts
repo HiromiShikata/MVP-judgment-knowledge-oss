@@ -19,11 +19,10 @@ const schema = await platform.env.DB.prepare(
   "SELECT name FROM sqlite_master WHERE type='table' AND name='tenant'",
 ).first();
 if (schema === null) {
-  const migrationFiles = (await readdir("migrations"))
-    .filter((name) => name.endsWith(".sql"))
+  for (const migrationFile of (await readdir("migrations"))
+    .filter((file) => file.endsWith(".sql"))
     .sort()
-    .map((name) => `migrations/${name}`);
-  for (const migrationFile of migrationFiles) {
+    .map((file) => `migrations/${file}`)) {
     const migration = await readFile(migrationFile, "utf8");
     for (const statement of migration
       .split(";")
@@ -38,18 +37,33 @@ const seedJudgmentCases = JSON.parse(
 ) as SeedJudgmentCaseFile[];
 await bootstrapTenant(dependencies, {
   tenantId: "sample",
-  tenantName: "サンプル株式会社",
+  tenantName: "架空工房株式会社",
   loginMethods: ["password", "google"],
   superAdmin: {
     email: "admin@example.test",
-    name: "管理者 サンプル",
+    name: "管理者 架空",
     password,
   },
   ownerUser: {
     email: "owner@example.test",
-    name: "所有者 サンプル",
+    name: "所有者 架空",
     password,
   },
   seedJudgmentCases,
 });
+const seededOwner =
+  await dependencies.userRepository.findUserByEmail("owner@example.test");
+if (seededOwner) {
+  const seededOrganizationIds = [
+    ...new Set(
+      seedJudgmentCases.map((item) => `org-sample-${item.organization}`),
+    ),
+  ];
+  await dependencies.userRepository.updateUser({
+    ...seededOwner,
+    organizationIds: [
+      ...new Set([...seededOwner.organizationIds, ...seededOrganizationIds]),
+    ],
+  });
+}
 await platform.dispose();

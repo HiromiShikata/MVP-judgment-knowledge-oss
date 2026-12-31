@@ -51,7 +51,7 @@ export class D1JudgmentCriterionRepository
     const query = input.query;
     const result = await this.database
       .prepare(
-        "SELECT id,tenant_id,name,(SELECT COUNT(DISTINCT jcc.judgment_case_id) FROM judgment_case_criterion jcc JOIN judgment_case jc ON jc.id=jcc.judgment_case_id WHERE jcc.criterion_id=judgment_criterion.id AND jc.tenant_id=? AND jc.status='extracted' AND (? IS NULL OR EXISTS (SELECT 1 FROM judgment_case_decider jcd JOIN decider d ON d.id=jcd.decider_id WHERE jcd.judgment_case_id=jc.id AND d.organization_id IN (SELECT value FROM json_each(?))))) AS judgment_case_count,(SELECT COALESCE(json_group_array(o.name),'[]') FROM organization o WHERE EXISTS (SELECT 1 FROM judgment_case jc JOIN judgment_case_criterion jcc ON jcc.judgment_case_id=jc.id JOIN judgment_case_decider jcd ON jcd.judgment_case_id=jc.id JOIN decider d ON d.id=jcd.decider_id WHERE jcc.criterion_id=judgment_criterion.id AND d.organization_id=o.id AND jc.tenant_id=? AND jc.status='extracted' AND (? IS NULL OR d.organization_id IN (SELECT value FROM json_each(?))))) AS organization_names FROM judgment_criterion WHERE tenant_id=? AND instr(lower(name), lower(?))>0 ORDER BY name LIMIT ? OFFSET ?",
+        "SELECT id,tenant_id,name,(SELECT COUNT(DISTINCT jcc.judgment_case_id) FROM judgment_case_criterion jcc JOIN judgment_case jc ON jc.id=jcc.judgment_case_id WHERE jcc.criterion_id=judgment_criterion.id AND jc.tenant_id=? AND jc.status='extracted' AND (? IS NULL OR EXISTS (SELECT 1 FROM judgment_case_decider jcd JOIN decider d ON d.id=jcd.decider_id WHERE jcd.judgment_case_id=jc.id AND d.organization_id IN (SELECT value FROM json_each(?))))) AS judgment_case_count,(SELECT COALESCE(json_group_array(o.name),'[]') FROM organization o WHERE EXISTS (SELECT 1 FROM judgment_case jc JOIN judgment_case_criterion jcc ON jcc.judgment_case_id=jc.id JOIN judgment_case_decider jcd ON jcd.judgment_case_id=jc.id JOIN decider d ON d.id=jcd.decider_id WHERE jcc.criterion_id=judgment_criterion.id AND d.organization_id=o.id AND jc.tenant_id=? AND jc.status='extracted' AND (? IS NULL OR d.organization_id IN (SELECT value FROM json_each(?))))) AS organization_names FROM judgment_criterion WHERE tenant_id=? AND instr(lower(name), lower(?))>0 AND (? IS NULL OR EXISTS (SELECT 1 FROM judgment_case_criterion vjcc JOIN judgment_case vjc ON vjc.id=vjcc.judgment_case_id JOIN judgment_case_decider vjcd ON vjcd.judgment_case_id=vjc.id JOIN decider vd ON vd.id=vjcd.decider_id WHERE vjcc.criterion_id=judgment_criterion.id AND vjc.tenant_id=? AND vjc.status='extracted' AND vd.organization_id IN (SELECT value FROM json_each(?)))) ORDER BY name LIMIT ? OFFSET ?",
       )
       .bind(
         input.tenantId,
@@ -66,6 +66,11 @@ export class D1JudgmentCriterionRepository
         JSON.stringify(input.viewableOrganizationIds ?? []),
         input.tenantId,
         query,
+        input.viewableOrganizationIds === null
+          ? null
+          : JSON.stringify(input.viewableOrganizationIds),
+        input.tenantId,
+        JSON.stringify(input.viewableOrganizationIds ?? []),
         input.limit,
         input.offset,
       )

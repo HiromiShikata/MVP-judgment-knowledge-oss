@@ -203,7 +203,7 @@ describe("runTenantLifecycle", () => {
       fileStorage: {
         getFile: async () => null,
         putFile: async () => undefined,
-        delete: async (key: string) => {
+        deleteFile: async (key: string) => {
           log.push(`r2 ${key}`);
         },
       },

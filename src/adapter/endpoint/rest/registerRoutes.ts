@@ -2,10 +2,16 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { JudgmentCase } from "../../../domain/entity/JudgmentCase.js";
+import type { PermissionCode } from "../../../domain/entity/Permission.js";
 import type { User } from "../../../domain/entity/User.js";
+import { judgmentDecidedOnFromInstant } from "../../../domain/judgmentCase/judgmentDecidedOnFromInstant.js";
 import type { AppDependencies } from "../../../domain/usecase/adapter-interface/ports.js";
+import { validateAttachmentSet } from "../../../domain/usecase/attachmentValidate.js";
 import { documentUpdateStatus } from "../../../domain/usecase/documentUpdateStatus.js";
-import { authenticate } from "../../../domain/usecase/sessionAuth.js";
+import {
+  type AuthenticatedUser,
+  authenticate,
+} from "../../../domain/usecase/sessionAuth.js";
 import { tenantUsageRun } from "../../../domain/usecase/usage/tenantUsageRun.js";
 import { UsageLimitError } from "../../../domain/usecase/usage/UsageLimitError.js";
 import { accountSecurityRoutes } from "./accountSecurityRoutes.js";
@@ -50,12 +56,17 @@ const numberValue = (value: string | undefined, fallback: number) => {
 };
 export const registerRoutes = (d: AppDependencies): Hono => {
   const app = new Hono();
+  const authenticatedByContext = new WeakMap<
+    Context,
+    Promise<AuthenticatedUser | null>
+  >();
   const auth = async (c: Context) => {
-    try {
-      return await authenticate(d, token(c));
-    } catch {
-      return null;
+    let current = authenticatedByContext.get(c);
+    if (!current) {
+      current = authenticate(d, token(c)).catch(() => null);
+      authenticatedByContext.set(c, current);
     }
+    return current;
   };
   const tenant = async (c: Context) => {
     const current = await auth(c);
@@ -63,67 +74,100 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       ? d.tenantRepository.findTenantById(current.session.tenantId)
       : null;
   };
-  const permissions = async (user: User) => {
-    const roles = await d.roleRepository.listRoles(user.tenantId);
-    return roles.some(
-      (role) => user.roleIds.includes(role.id) && role.kind === "superAdmin",
-    )
-      ? ["manageTenants"]
-      : [
-          ...new Set(
-            roles
-              .filter((role) => user.roleIds.includes(role.id))
-              .flatMap((role) => role.permissions),
-          ),
-        ];
-  };
-  const permitted = async (c: Context, permission: string) => {
+  const permitted = async (c: Context, permission: PermissionCode) => {
     const current = await auth(c);
     if (!current)
       return {
         response: json(c, { error: "Unauthorized" }, 401),
         current: null,
       };
-    const values = await permissions(current.user);
-    if (!values.includes(permission) && !values.includes("manageTenants"))
+    if (
+      !current.permissions.includes(permission) &&
+      !current.permissions.includes("manageTenants")
+    )
       return { response: json(c, { error: "Forbidden" }, 403), current };
     return { response: null, current };
   };
   const organizationName = async (tenantId: string, id: string) =>
     (await d.organizationRepository.findOrganizationById(tenantId, id))?.name ??
     "";
-  const shape = async (item: JudgmentCase) => ({
+  const criterionNames = new Map<string, Promise<string>>();
+  const criteriaFor = (item: JudgmentCase) =>
+    Promise.all(
+      item.criteriaIds.map((id) => {
+        const key = `${item.tenantId}:${id}`;
+        let name = criterionNames.get(key);
+        if (!name) {
+          name = d.judgmentCriterionRepository
+            .findJudgmentCriterionById(item.tenantId, id)
+            .then((criterion) => {
+              if (!criterion)
+                throw new Error(
+                  `Judgment case ${item.id} references missing criterion ${id}`,
+                );
+              return criterion.name;
+            });
+          criterionNames.set(key, name);
+        }
+        return name;
+      }),
+    );
+  type JudgmentCaseShapeContext = {
+    organizationNames: Map<string, string>;
+    criterionNames: Map<string, string>;
+    documents: Map<
+      string,
+      import("../../../domain/entity/Document.js").Document
+    >;
+    attachments: Map<
+      string,
+      import("../../../domain/entity/ConsultationAttachment.js").ConsultationAttachment[]
+    >;
+  };
+  const shape = async (
+    item: JudgmentCase,
+    context?: JudgmentCaseShapeContext,
+  ) => ({
     id: item.id,
     situation: item.situation,
     decision: item.decision,
     reason: item.reason,
+    decidedOn: item.decidedOn,
     deciders: await Promise.all(
       item.deciders.map(async (decider) => ({
         name: decider.name,
-        organizationName: await organizationName(
-          item.tenantId,
-          decider.organizationId,
-        ),
+        organizationName:
+          context?.organizationNames.get(decider.organizationId) ??
+          (await organizationName(item.tenantId, decider.organizationId)),
       })),
     ),
-    criteria: await Promise.all(
-      item.criteriaIds.map(async (id) => {
-        const criterion =
-          await d.judgmentCriterionRepository.findJudgmentCriterionById(
-            item.tenantId,
-            id,
-          );
-        return { id, name: criterion?.name ?? "" };
-      }),
+    criteria: await (context
+      ? Promise.all(
+          item.criteriaIds.map((id) => {
+            const name = context.criterionNames.get(id);
+            if (!name)
+              throw new Error(
+                `Judgment case ${item.id} references missing criterion ${id}`,
+              );
+            return name;
+          }),
+        )
+      : criteriaFor(item)
+    ).then((names) =>
+      item.documentId === null
+        ? names
+        : item.criteriaIds.map((id, index) => ({ id, name: names[index] })),
     ),
     citation: item.documentId
       ? await (async () => {
           const documentId = item.documentId;
           if (!documentId) return null;
-          const document = await d.documentRepository.findDocumentById(
-            item.tenantId,
-            documentId,
-          );
+          const document = context
+            ? (context.documents.get(documentId) ?? null)
+            : await d.documentRepository.findDocumentById(
+                item.tenantId,
+                documentId,
+              );
           return document
             ? {
                 documentId: document.id,
@@ -135,6 +179,26 @@ export const registerRoutes = (d: AppDependencies): Hono => {
             : null;
         })()
       : null,
+    ...(await (context
+      ? Promise.resolve(context.attachments.get(item.id) ?? [])
+      : d.consultationAttachmentRepository.listByJudgmentCase(
+          item.tenantId,
+          item.id,
+        )
+    ).then((items) =>
+      items.length
+        ? {
+            attachments: items.map((attachment) => ({
+              id: attachment.id,
+              kind: attachment.kind,
+              fileName: attachment.fileName,
+              mediaType: attachment.mediaType,
+              byteSize: attachment.byteSize,
+              url: `/api/attachments/${attachment.id}`,
+            })),
+          }
+        : {},
+    )),
   });
   const caseView = async (
     tenantId: string,
@@ -160,13 +224,14 @@ export const registerRoutes = (d: AppDependencies): Hono => {
   ) => {
     const asker = await findAsker(item.tenantId, item.askerId);
     const judgmentCases = [];
-    for (const id of item.caseIds) {
+    for (const match of item.matches) {
       const judgmentCase = await caseView(
         item.tenantId,
-        id,
+        match.judgmentCaseId,
         visibleOrganizationIds,
       );
-      if (judgmentCase) judgmentCases.push(judgmentCase);
+      if (judgmentCase)
+        judgmentCases.push({ ...judgmentCase, similarity: match.similarity });
     }
     return {
       id: item.id,
@@ -174,7 +239,28 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       createdAt: item.createdAt,
       askedBy: { id: asker?.id, name: asker?.name },
       judgmentCases,
-      recordedJudgment: item.recordedJudgment,
+      recordedJudgment:
+        item.recordedJudgment &&
+        (visibleOrganizationIds === null ||
+          visibleOrganizationIds.includes(item.recordedJudgment.organizationId))
+          ? item.recordedJudgment
+          : null,
+      ...(await d.consultationAttachmentRepository
+        .listByConsultation(item.tenantId, item.id)
+        .then((items) =>
+          items.length
+            ? {
+                attachments: items.map((attachment) => ({
+                  id: attachment.id,
+                  kind: attachment.kind,
+                  fileName: attachment.fileName,
+                  mediaType: attachment.mediaType,
+                  byteSize: attachment.byteSize,
+                  url: `/api/attachments/${attachment.id}`,
+                })),
+              }
+            : {},
+        )),
     };
   };
   app.use("/api/*", async (c, next) => {
@@ -212,7 +298,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     const current = check.current;
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const values = await permissions(current.user);
+    const values = current.permissions;
     const page = await d.judgmentCaseRepository.listJudgmentCases({
       tenantId: currentTenant.id,
       viewableOrganizationIds: values.includes("manageTenants")
@@ -225,8 +311,63 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       limit: Math.min(numberValue(c.req.query("limit"), 50), 200),
       offset: numberValue(c.req.query("offset"), 0),
     });
+    const [organizations, criteria, documents, attachments] = await Promise.all(
+      [
+        d.organizationRepository.listOrganizations({
+          tenantId: currentTenant.id,
+          viewableOrganizationIds: values.includes("manageTenants")
+            ? null
+            : current.user.viewableOrganizationIds,
+          query: "",
+          limit: 10000,
+          offset: 0,
+        }),
+        d.judgmentCriterionRepository.listJudgmentCriteria({
+          tenantId: currentTenant.id,
+          viewableOrganizationIds: values.includes("manageTenants")
+            ? null
+            : current.user.viewableOrganizationIds,
+          query: "",
+          limit: 10000,
+          offset: 0,
+        }),
+        d.documentRepository.listDocuments({
+          tenantId: currentTenant.id,
+          status: null,
+          query: "",
+          limit: 10000,
+          offset: 0,
+        }),
+        d.consultationAttachmentRepository.listByJudgmentCases(
+          currentTenant.id,
+          page.items.map((item) => item.id),
+        ),
+      ],
+    );
+    const context: JudgmentCaseShapeContext = {
+      organizationNames: new Map(
+        organizations.items.map((organization) => [
+          organization.id,
+          organization.name,
+        ]),
+      ),
+      criterionNames: new Map(
+        criteria.items.map((criterion) => [criterion.id, criterion.name]),
+      ),
+      documents: new Map(
+        documents.items.map((document) => [document.id, document]),
+      ),
+      attachments: new Map(
+        page.items.map((item) => [
+          item.id,
+          attachments.filter(
+            (attachment) => attachment.judgmentCaseId === item.id,
+          ),
+        ]),
+      ),
+    };
     return json(c, {
-      items: await Promise.all(page.items.map(shape)),
+      items: await Promise.all(page.items.map((item) => shape(item, context))),
       total: page.total,
     });
   });
@@ -237,7 +378,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     const current = check.current;
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const values = await permissions(current.user);
+    const values = current.permissions;
     const item = await caseView(
       currentTenant.id,
       c.req.param("id"),
@@ -254,7 +395,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     const current = check.current;
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const values = await permissions(current.user);
+    const values = current.permissions;
     return json(
       c,
       await d.judgmentCriterionRepository.listJudgmentCriteria({
@@ -276,7 +417,57 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     if (!check.current) return json(c, { error: "Unauthorized" }, 401);
     const current = check.current;
     const currentTenant = await tenant(c);
-    const input = await body(c);
+    const multipart = (c.req.header("content-type") ?? "").includes(
+      "multipart/form-data",
+    );
+    let input: JsonBody = {};
+    const uploads: {
+      fileName: string;
+      mediaType: string;
+      bytes: Uint8Array;
+    }[] = [];
+    if (multipart) {
+      const form = await c.req.formData();
+      input.situation = form.get("situation");
+      input.organizationId = form.get("organizationId");
+      const files = form
+        .getAll("attachment")
+        .filter((value): value is File => value instanceof File);
+      if (files.length > 5)
+        return json(c, { error: "添付ファイルの件数が5件を超えています" }, 400);
+      if (
+        files.reduce((total, file) => total + file.size, 0) >
+        20 * 1024 * 1024
+      )
+        return json(
+          c,
+          { error: "添付ファイルの合計サイズが20 MiBを超えています" },
+          400,
+        );
+      for (const file of files) {
+        const mediaType = file.type.toLowerCase();
+        if (
+          (mediaType.startsWith("image/") && file.size > 5 * 1024 * 1024) ||
+          ((file.name.toLowerCase().endsWith(".csv") ||
+            mediaType === "text/csv") &&
+            file.size > 1024 * 1024)
+        )
+          return json(
+            c,
+            {
+              error: mediaType.startsWith("image/")
+                ? "画像のサイズが5 MiBを超えています"
+                : "CSVのサイズが1 MiBを超えています",
+            },
+            400,
+          );
+        uploads.push({
+          fileName: file.name,
+          mediaType: file.type,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        });
+      }
+    } else input = await body(c);
     const situation = input.situation;
     if (
       typeof situation !== "string" ||
@@ -285,14 +476,18 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     )
       return json(c, { error: "Bad Request" }, 400);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const values = await permissions(current.user);
+    const validation = validateAttachmentSet(uploads);
+    if (!validation.ok) return json(c, { error: validation.reason }, 400);
+    const values = current.permissions;
     const page = await d.judgmentCaseRepository.listJudgmentCases({
       tenantId: currentTenant.id,
       viewableOrganizationIds: values.includes("manageTenants")
         ? null
         : current.user.viewableOrganizationIds,
       organizationId:
-        typeof input.organizationId === "string" ? input.organizationId : null,
+        typeof input.organizationId === "string" && input.organizationId
+          ? input.organizationId
+          : null,
       criterionId: null,
       documentId: null,
       query: "",
@@ -300,19 +495,40 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       offset: 0,
     });
     const matcher = d.consultationMatching;
-    let ids: string[];
+    let matches: Awaited<ReturnType<typeof matcher.rankJudgmentCases>>;
     try {
-      ids = await tenantUsageRun(d, currentTenant.id, "consultation", () =>
-        matcher.rankJudgmentCases({
-          situation,
-          candidates: page.items.map((item) => ({
-            id: item.id,
-            situation: item.situation,
-            decision: item.decision,
-            reason: item.reason,
-          })),
-          limit: 5,
-        }),
+      matches = await tenantUsageRun(
+        d,
+        currentTenant.id,
+        "consultation",
+        async () =>
+          matcher.rankJudgmentCases({
+            situation,
+            candidates: await Promise.all(
+              page.items.map(async (item) => ({
+                id: item.id,
+                situation: item.situation,
+                decision: item.decision,
+                reason: item.reason,
+                criteria: await criteriaFor(item),
+                quote: item.quote,
+              })),
+            ),
+            limit: 5,
+            attachments: uploads.map((file, index) =>
+              validation.results[index].kind === "image"
+                ? {
+                    kind: "image" as const,
+                    mediaType: validation.results[index].mediaType,
+                    data: file.bytes,
+                  }
+                : {
+                    kind: "csv" as const,
+                    fileName: file.fileName,
+                    text: new TextDecoder().decode(file.bytes),
+                  },
+            ),
+          }),
       );
     } catch (error) {
       return responseError(c, error);
@@ -322,13 +538,39 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       tenantId: currentTenant.id,
       askerId: current.user.id,
       situation,
-      caseIds: ids
-        .filter((id) => page.items.some((candidate) => candidate.id === id))
-        .slice(0, 5),
+      matches: matches
+        .filter((match) =>
+          page.items.some((candidate) => candidate.id === match.id),
+        )
+        .slice(0, 5)
+        .map((match) => ({
+          judgmentCaseId: match.id,
+          similarity: match.similarity,
+        })),
       recordedJudgment: null,
       createdAt: new Date().toISOString(),
     };
     await d.consultationRepository.saveConsultation(item);
+    for (const [index, file] of uploads.entries()) {
+      const result = validation.results[index];
+      if (!result?.ok)
+        throw new Error("Attachment validation result is missing");
+      const attachmentId = crypto.randomUUID();
+      const storageKey = `attachments/${currentTenant.id}/${attachmentId}`;
+      await d.fileStorage.putFile(storageKey, file.bytes);
+      await d.consultationAttachmentRepository.save({
+        id: attachmentId,
+        tenantId: currentTenant.id,
+        consultationId: item.id,
+        judgmentCaseId: null,
+        kind: result.kind,
+        fileName: file.fileName,
+        mediaType: result.mediaType,
+        byteSize: file.bytes.byteLength,
+        storageKey,
+        createdAt: new Date().toISOString(),
+      });
+    }
     return json(
       c,
       await consultationView(
@@ -347,7 +589,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     const current = check.current;
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const values = await permissions(current.user);
+    const values = current.permissions;
     const page = await d.consultationRepository.listConsultations({
       tenantId: currentTenant.id,
       askerId: current.user.id,
@@ -393,7 +635,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     );
     if (!item) return json(c, { error: "Not found" }, 404);
     const asker = await findAsker(currentTenant.id, item.askerId);
-    const values = await permissions(current.user);
+    const values = current.permissions;
     if (
       item.askerId !== current.user.id &&
       !values.includes("manageTenants") &&
@@ -425,7 +667,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     );
     if (!item) return json(c, { error: "Not found" }, 404);
     const asker = await findAsker(currentTenant.id, item.askerId);
-    const values = await permissions(current.user);
+    const values = current.permissions;
     if (
       item.askerId !== current.user.id &&
       !values.includes("manageTenants") &&
@@ -435,6 +677,8 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     )
       return json(c, { error: "Not found" }, 404);
     const input = await body(c);
+    if (current.user.organizationIds.length === 0)
+      return json(c, { error: "Forbidden" }, 403);
     if (
       typeof input.decision !== "string" ||
       input.decision.trim() === "" ||
@@ -442,24 +686,125 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       input.reason.trim() === ""
     )
       return json(c, { error: "Bad Request" }, 400);
+    if (typeof input.organizationId !== "string")
+      return json(c, { error: "Bad Request" }, 400);
+    if (
+      !current.user.organizationIds.includes(input.organizationId) ||
+      !current.user.viewableOrganizationIds.includes(input.organizationId)
+    )
+      return json(c, { error: "Forbidden" }, 403);
     const existing = item.recordedJudgment
       ? await d.judgmentCaseRepository.findJudgmentCaseById(
           currentTenant.id,
           item.recordedJudgment.judgmentCaseId,
-          values.includes("manageTenants")
-            ? null
-            : current.user.viewableOrganizationIds,
+          null,
         )
       : null;
+    if (
+      existing &&
+      "status" in existing &&
+      existing.deciders.some(
+        (decider) =>
+          !current.user.viewableOrganizationIds.includes(
+            decider.organizationId,
+          ),
+      )
+    )
+      return json(c, { error: "Forbidden" }, 403);
+    const criterionIds = input.criterionIds;
+    const newCriterionNames = input.newCriterionNames;
+    if (
+      !Array.isArray(criterionIds) ||
+      !criterionIds.every((value) => typeof value === "string") ||
+      !Array.isArray(newCriterionNames) ||
+      !newCriterionNames.every((value) => typeof value === "string")
+    )
+      return json(c, { error: "Bad Request" }, 400);
+    const trimmedCriterionNames = newCriterionNames.map((value) =>
+      value.trim(),
+    );
+    if (
+      trimmedCriterionNames.some(
+        (value) => value.length < 1 || value.length > 50,
+      ) ||
+      (criterionIds.length === 0 && trimmedCriterionNames.length === 0)
+    )
+      return json(c, { error: "Bad Request" }, 400);
+    const visibleCriteria =
+      await d.judgmentCriterionRepository.listJudgmentCriteria({
+        tenantId: currentTenant.id,
+        viewableOrganizationIds: values.includes("manageTenants")
+          ? null
+          : current.user.viewableOrganizationIds,
+        query: "",
+        limit: 10000,
+        offset: 0,
+      });
+    if (
+      !criterionIds.every((id) =>
+        visibleCriteria.items.some((criterion) => criterion.id === id),
+      )
+    )
+      return json(c, { error: "Forbidden" }, 403);
+    const resolvedCriterionIds = [...criterionIds];
+    for (const name of new Set(trimmedCriterionNames)) {
+      const criterion =
+        await d.judgmentCriterionRepository.findJudgmentCriterionByName(
+          currentTenant.id,
+          name,
+        );
+      if (criterion) {
+        if (!visibleCriteria.items.some((item) => item.id === criterion.id))
+          return json(c, { error: "Conflict" }, 409);
+        if (!resolvedCriterionIds.includes(criterion.id))
+          resolvedCriterionIds.push(criterion.id);
+      } else {
+        const createdCriterion = {
+          id: `criterion-${crypto.randomUUID()}`,
+          tenantId: currentTenant.id,
+          name,
+        };
+        await d.judgmentCriterionRepository.saveJudgmentCriterion(
+          createdCriterion,
+        );
+        resolvedCriterionIds.push(createdCriterion.id);
+      }
+    }
     const judgment = {
       decision: input.decision,
       reason: input.reason,
+      organizationId: input.organizationId,
+      decidedOn: judgmentDecidedOnFromInstant(new Date()),
+      criteria: trimmedCriterionNames,
     };
     if (existing && "status" in existing) {
       existing.decision = judgment.decision;
       existing.reason = judgment.reason;
+      existing.decidedOn = judgment.decidedOn;
+      existing.criteriaIds = resolvedCriterionIds;
+      existing.deciders = [
+        {
+          id: `decider-${crypto.randomUUID()}`,
+          name: current.user.name,
+          organizationId: judgment.organizationId,
+        },
+      ];
       await d.judgmentCaseRepository.updateJudgmentCase(existing);
-      item.recordedJudgment = { judgmentCaseId: existing.id, ...judgment };
+      item.recordedJudgment = {
+        judgmentCaseId: existing.id,
+        ...judgment,
+        criteria: await criteriaFor(existing),
+        deciders: await Promise.all(
+          existing.deciders.map(async (decider) => ({
+            id: decider.id,
+            name: decider.name,
+            organizationName: await organizationName(
+              currentTenant.id,
+              decider.organizationId,
+            ),
+          })),
+        ),
+      };
     } else {
       const created: JudgmentCase = {
         id: `case-${crypto.randomUUID()}`,
@@ -469,18 +814,39 @@ export const registerRoutes = (d: AppDependencies): Hono => {
         quote: "",
         documentId: null,
         page: null,
-        decidedOn: null,
-        criteriaIds: [],
-        deciders: current.user.organizationIds.map((organizationId) => ({
-          id: `decider-${crypto.randomUUID()}`,
-          name: current.user.name,
-          organizationId,
-        })),
+        decidedOn: judgment.decidedOn,
+        criteriaIds: resolvedCriterionIds,
+        deciders: [
+          {
+            id: `decider-${crypto.randomUUID()}`,
+            name: current.user.name,
+            organizationId: judgment.organizationId,
+          },
+        ],
         status: "extracted",
       };
       await d.judgmentCaseRepository.saveJudgmentCase(created);
-      item.recordedJudgment = { judgmentCaseId: created.id, ...judgment };
+      item.recordedJudgment = {
+        judgmentCaseId: created.id,
+        ...judgment,
+        criteria: await criteriaFor(created),
+        deciders: await Promise.all(
+          created.deciders.map(async (decider) => ({
+            id: decider.id,
+            name: decider.name,
+            organizationName: await organizationName(
+              currentTenant.id,
+              decider.organizationId,
+            ),
+          })),
+        ),
+      };
     }
+    await d.consultationAttachmentRepository.setJudgmentCase(
+      currentTenant.id,
+      item.id,
+      item.recordedJudgment.judgmentCaseId,
+    );
     await d.consultationRepository.updateConsultation(item);
     return json(
       c,
@@ -492,6 +858,91 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       ),
     );
   });
+  app.get("/api/attachments/:attachmentId", async (c) => {
+    const current = await auth(c);
+    if (!current) return json(c, { error: "Unauthorized" }, 401);
+    const currentTenant = await tenant(c);
+    if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
+    const attachment = await d.consultationAttachmentRepository.findById(
+      currentTenant.id,
+      c.req.param("attachmentId"),
+    );
+    if (!attachment) return json(c, { error: "Not found" }, 404);
+    const consultation = await d.consultationRepository.findConsultationById(
+      currentTenant.id,
+      attachment.consultationId,
+    );
+    const asker = consultation
+      ? await findAsker(currentTenant.id, consultation.askerId)
+      : null;
+    const values = current.permissions;
+    const organizationAccess =
+      consultation &&
+      asker &&
+      (consultation.askerId === current.user.id ||
+        values.includes("manageTenants") ||
+        (values.includes("consult") &&
+          asker.organizationIds.some((id) =>
+            current.user.viewableOrganizationIds.includes(id),
+          )));
+    const caseAccess =
+      attachment.judgmentCaseId &&
+      values.includes("viewJudgmentCases") &&
+      (await d.judgmentCaseRepository.findJudgmentCaseById(
+        currentTenant.id,
+        attachment.judgmentCaseId,
+        values.includes("manageTenants")
+          ? null
+          : current.user.viewableOrganizationIds,
+      ));
+    if (!organizationAccess && !caseAccess)
+      return json(c, { error: "Not found" }, 404);
+    const bytes = await d.fileStorage.getFile(attachment.storageKey);
+    if (!bytes) return json(c, { error: "Not found" }, 404);
+    return new Response(bytes as unknown as BodyInit, {
+      headers: {
+        "content-type": attachment.mediaType,
+        "cache-control": "private, no-store",
+      },
+    });
+  });
+  app.delete("/api/attachments/:attachmentId", async (c) => {
+    const current = await auth(c);
+    if (!current) return json(c, { error: "Unauthorized" }, 401);
+    const currentTenant = await tenant(c);
+    if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
+    const attachment = await d.consultationAttachmentRepository.findById(
+      currentTenant.id,
+      c.req.param("attachmentId"),
+    );
+    if (!attachment) return json(c, { error: "Not found" }, 404);
+    const consultation = await d.consultationRepository.findConsultationById(
+      currentTenant.id,
+      attachment.consultationId,
+    );
+    const asker = consultation
+      ? await findAsker(currentTenant.id, consultation.askerId)
+      : null;
+    const values = current.permissions;
+    const visible =
+      consultation &&
+      asker &&
+      (consultation.askerId === current.user.id ||
+        values.includes("manageTenants") ||
+        (values.includes("consult") &&
+          asker.organizationIds.some((id) =>
+            current.user.viewableOrganizationIds.includes(id),
+          )));
+    if (!visible) return json(c, { error: "Not found" }, 404);
+    if (consultation.askerId !== current.user.id)
+      return json(c, { error: "Forbidden" }, 403);
+    await d.fileStorage.deleteFile(attachment.storageKey);
+    await d.consultationAttachmentRepository.delete(
+      currentTenant.id,
+      attachment.id,
+    );
+    return new Response(null, { status: 204 });
+  });
   app.get("/api/documents", async (c) => {
     const check = await permitted(c, "registerDocuments");
     if (check.response) return check.response;
@@ -499,7 +950,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
     const page = await d.documentRepository.listDocuments({
       tenantId: currentTenant.id,
-      status: c.req.query("status") ?? null,
+      status: c.req.query("status") || null,
       query: c.req.query("q") ?? "",
       limit: 200,
       offset: 0,
@@ -735,7 +1186,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     if (!current) return json(c, { error: "Unauthorized" }, 401);
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const values = await permissions(current.user);
+    const values = current.permissions;
     const visibleIds = values.includes("manageTenants")
       ? null
       : current.user.viewableOrganizationIds;
@@ -797,9 +1248,10 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       ).length,
       judgmentCaseCount: cases.total,
       judgmentCriterionCount: criteria.total,
-      extractedDocumentCount: values.includes("registerDocuments")
-        ? documents.items.filter((item) => item.status === "extracted").length
-        : null,
+      extractedDocumentCount:
+        values.includes("registerDocuments") || values.includes("manageTenants")
+          ? documents.items.filter((item) => item.status === "extracted").length
+          : null,
       organizationCaseCounts,
     });
   });

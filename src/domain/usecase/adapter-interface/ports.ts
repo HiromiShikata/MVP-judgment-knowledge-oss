@@ -13,6 +13,7 @@ export interface DocumentExtractionPort {
     source: { kind: "pdf"; data: Uint8Array } | { kind: "url"; url: string };
   }): Promise<ExtractedJudgmentCase[]>;
 }
+export type ConsultationMatch = { id: string; similarity: string };
 export interface ConsultationMatchingPort {
   rankJudgmentCases(input: {
     situation: string;
@@ -21,9 +22,19 @@ export interface ConsultationMatchingPort {
       situation: string;
       decision: string;
       reason: string;
+      criteria: string[];
+      quote: string;
     }[];
     limit: number;
-  }): Promise<string[]>;
+    attachments: Array<
+      | {
+          kind: "image";
+          mediaType: "image/png" | "image/jpeg" | "image/webp";
+          data: Uint8Array;
+        }
+      | { kind: "csv"; fileName: string; text: string }
+    >;
+  }): Promise<ConsultationMatch[]>;
 }
 export interface GoogleLoginPort {
   buildAuthorizationUrl(input: { state: string; redirectUri: string }): string;
@@ -67,6 +78,7 @@ export type AppDependencies = {
   judgmentCriterionRepository: import("./repository/JudgmentCriterionRepository.js").JudgmentCriterionRepository;
   documentRepository: import("./repository/DocumentRepository.js").DocumentRepository;
   consultationRepository: import("./repository/ConsultationRepository.js").ConsultationRepository;
+  consultationAttachmentRepository: import("./repository/ConsultationAttachmentRepository.js").ConsultationAttachmentRepository;
   fileStorage: import("./repository/FileStorage.js").FileStorage;
   documentExtraction: DocumentExtractionPort | null;
   consultationMatching: ConsultationMatchingPort | null;

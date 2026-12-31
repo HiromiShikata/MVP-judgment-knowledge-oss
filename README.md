@@ -1,4 +1,5 @@
-# MVP-judgment-knowledge
+# MVP-judgment-knowledge-oss
+Judgment knowledge MVP (multi-tenant prototype), open-source release
 
 判断ナレッジ MVP（マルチテナント）の実装です。ライセンスは MIT です（[LICENSE](LICENSE)）。
 
@@ -11,7 +12,7 @@ pnpm lint
 pnpm test
 ```
 
-ローカル D1 に `data/seed/judgment-cases.json` の判断の事例（サンプル株式会社の開発の判断 24 件）を投入します。パスワードは毎回明示してください。
+ローカル D1 に `data/seed/judgment-cases.json` の判断の事例（架空工房株式会社の開発の判断 24 件（架空の事例））を投入します。パスワードは毎回明示してください。
 
 ```sh
 PERSIST_DIR="$(mktemp -d)" SEED_SUPERADMIN_PASSWORD='12文字以上のローカル用パスワード' pnpm seed:local
