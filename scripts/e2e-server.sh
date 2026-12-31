@@ -16,6 +16,9 @@ else
 fi
 cp -a "$prepared_dir/." "$persist_dir/"
 rm -f "$persist_dir/READY"
+if [[ "${E2E_DOCUMENT_EXTRACTION_FLAG:-0}" == 1 ]]; then
+  wrangler d1 execute mvp-judgment-knowledge --local --persist-to "$persist_dir" --command "INSERT INTO feature_flag (name, enabled) VALUES ('document_extraction', 1) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled"
+fi
 echo "e2e-server: copied prepared state in $(( $(date +%s) - started )) s"
 port="${E2E_PORT:-8799}"
 wrangler_args=(

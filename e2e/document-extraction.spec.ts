@@ -1,8 +1,6 @@
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { setDocumentExtractionFeatureFlag } from "./feature-flags";
 import { submitLogin } from "./session-login";
 import { rowWithCell } from "./table-row";
 
@@ -34,25 +32,6 @@ const uniqueTitle = (base: string) => `${base} ${randomUUID().slice(0, 8)}`;
 const extractionPost = (response: import("@playwright/test").Response) =>
   /\/api\/documents\/[^/]+\/extractions$/.test(response.url()) &&
   response.request().method() === "POST";
-
-function executeD1(sql: string) {
-  return execFileSync(
-    "npx",
-    [
-      "wrangler",
-      "d1",
-      "execute",
-      "mvp-judgment-knowledge",
-      "--local",
-      "--persist-to",
-      process.env.E2E_PERSIST_DIR as string,
-      "--command",
-      sql,
-      "--json",
-    ],
-    { encoding: "utf8" },
-  );
-}
 
 async function openDetail(page: Page, title: string) {
   const extraction = page.waitForResponse(extractionPost);
@@ -122,8 +101,6 @@ async function expectNoticeFitsCell(notice: Locator) {
   });
   expect(noticeBox.height).toBeLessThanOrEqual(lineHeight * 3);
 }
-
-test.beforeAll(() => setDocumentExtractionFeatureFlag());
 
 test.describe("document extraction", () => {
   test("no judgment from the document shows the retry guidance and no confirm button", async ({
@@ -431,10 +408,6 @@ test.describe("document extraction", () => {
     const initialExtraction = page.waitForResponse(extractionPost);
     await register(page, seedTitle);
     expect((await initialExtraction).status()).toBe(200);
-    const startedAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
-    executeD1(
-      `INSERT INTO document (id, tenant_id, title, kind, url, status, extraction_started_at) SELECT 'stale-' || lower(hex(randomblob(16))), tenant_id, '${title}', 'url', '${documentUrl}', 'extracting', '${startedAt}' FROM document WHERE title = '${seedTitle}' LIMIT 1`,
-    );
     await page.reload();
     const row = rowWithCell(page, title);
     const retry = row.getByRole("button", { name: "再度抽出" });

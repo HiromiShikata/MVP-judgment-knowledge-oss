@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { setDocumentExtractionFeatureFlag } from "./feature-flags";
 import { submitLogin } from "./session-login";
 import { rowWithCell } from "./table-row";
 import { clickAndExpectResponse } from "./write-response";
@@ -61,7 +60,6 @@ const organizationCriteria = [
   ),
 ];
 
-test.beforeAll(() => setDocumentExtractionFeatureFlag());
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

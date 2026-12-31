@@ -1,5 +1,4 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { setDocumentExtractionFeatureFlag } from "./feature-flags";
 import { submitLogin } from "./session-login";
 
 const superAdmin = {
@@ -54,8 +53,6 @@ const screenDataPath: Partial<Record<string, string>> = {
   テナント: "/api/tenants",
   設定: "/api/tenant-settings",
 };
-
-test.beforeAll(() => setDocumentExtractionFeatureFlag());
 
 async function navigateToScreen(page: Page, title: string) {
   const menu = page.getByRole("button", { name: "メニュー" });
