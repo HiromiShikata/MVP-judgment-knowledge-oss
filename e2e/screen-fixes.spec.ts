@@ -164,8 +164,12 @@ test("redirects when the users list request receives 401", async ({ page }) => {
     page.getByRole("button", { name: "発行", exact: true }),
   ).toBeVisible();
   await page.locator(".user-list-table").waitFor();
+  await page.route("**/api/users?q=*", async (route) => {
+    await page.evaluate(() => window.history.replaceState(null, "", "/users"));
+    await route.continue();
+  });
+  await page.waitForLoadState("networkidle");
   await page.context().clearCookies();
-  await page.route("**/api/users?q=*", (route) => route.continue());
   const response = page.waitForResponse(
     (value) =>
       new URL(value.url()).pathname === "/api/users" && value.status() === 401,
@@ -187,6 +191,7 @@ test("redirects when a user creation request receives 401", async ({
   await dialog.getByLabel("名前").fill("Test user");
   await dialog.getByLabel("パスワード").fill("test-password-123");
   await page.evaluate(() => window.history.replaceState(null, "", "/users"));
+  await page.waitForLoadState("networkidle");
   await page.context().clearCookies();
   const response = page.waitForResponse(
     (value) =>
