@@ -31,17 +31,11 @@ export class D1SessionRepository implements SessionRepository {
         session.expiresAt,
       )
       .run();
-    console.log(
-      `DIAG save hash=${session.tokenHash.slice(0, 8)} user=${session.userId} exp=${session.expiresAt} at=${new Date().toISOString()}`,
-    );
   }
   async deleteSession(tokenHash: string) {
     await this.database
       .prepare("DELETE FROM session WHERE token_hash=?")
       .bind(tokenHash)
       .run();
-    console.log(
-      `DIAG delete hash=${tokenHash.slice(0, 8)} at=${new Date().toISOString()}`,
-    );
   }
 }

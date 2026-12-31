@@ -23,11 +23,8 @@ export const authenticate = async (
   token: string,
 ): Promise<AuthenticatedUser> => {
   if (!token) throw new UnauthorizedError();
-  const tokenHash = await hashSessionToken(token);
-  const session =
-    await dependencies.sessionRepository.findSessionByTokenHash(tokenHash);
-  console.log(
-    `DIAG auth hash=${tokenHash.slice(0, 8)} row=${session ? `yes exp=${session.expiresAt} user=${session.userId}` : "no"} now=${new Date().toISOString()}`,
+  const session = await dependencies.sessionRepository.findSessionByTokenHash(
+    await hashSessionToken(token),
   );
   if (!session || Date.parse(session.expiresAt) <= Date.now())
     throw new UnauthorizedError();
@@ -39,12 +36,7 @@ export const authenticate = async (
     (session.tenantId
       ? await dependencies.userRepository.findUserById(null, session.userId)
       : null);
-  if (!user) {
-    console.log(
-      `DIAG auth user-missing hash=${tokenHash.slice(0, 8)} user=${session.userId} tenant=${session.tenantId}`,
-    );
-    throw new UnauthorizedError();
-  }
+  if (!user) throw new UnauthorizedError();
   const roles = await dependencies.roleRepository.listRoles(user.tenantId);
   const isSuperAdmin = roles.some(
     (role) => user.roleIds.includes(role.id) && role.kind === "superAdmin",
