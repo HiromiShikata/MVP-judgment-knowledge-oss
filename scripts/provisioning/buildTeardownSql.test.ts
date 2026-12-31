@@ -768,3 +768,88 @@ describe("access teardown SQL", () => {
     database.close();
   });
 });
+
+describe("access teardown keeps other tenants", () => {
+  it("preserves other tenant rows while restoring sample access", async () => {
+    const organizationName = "Example Organization";
+    const database = await createProvisionedDatabase(
+      "sample",
+      [],
+      organizationName,
+    );
+    database.exec(`
+      INSERT INTO tenant (id, name) VALUES ('other', 'Other');
+      INSERT INTO organization (id, tenant_id, name) VALUES ('org-other', 'other', 'Other Organization');
+      INSERT INTO user_account (id, tenant_id, email, name, password_hash, status) VALUES ('user-other-owner', 'other', 'other@example.test', 'Other Owner', 'hash', 'active');
+      INSERT INTO role (id, tenant_id, name, kind, permissions) VALUES ('role-other-owner', 'other', 'Other Owner', 'custom', '[]');
+      INSERT INTO user_role (user_id, role_id) VALUES ('user-other-owner', 'role-other-owner');
+      INSERT INTO user_organization (user_id, organization_id) VALUES ('user-other-owner', 'org-other');
+      INSERT INTO user_viewable_organization (user_id, organization_id) VALUES ('user-other-owner', 'org-other');
+      INSERT INTO session (token_hash, user_id, tenant_id, expires_at) VALUES ('session-other', 'user-other-owner', 'other', '2030-01-01');
+    `);
+    const tables = [
+      "tenant",
+      "organization",
+      "user_account",
+      "role",
+      "user_role",
+      "user_organization",
+      "user_viewable_organization",
+      "session",
+    ];
+    const snapshot = () =>
+      Object.fromEntries(
+        tables.map((table) => [
+          table,
+          database.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all(),
+        ]),
+      );
+    const otherQueries = [
+      "SELECT * FROM tenant WHERE id = 'other'",
+      "SELECT * FROM organization WHERE id = 'org-other'",
+      "SELECT * FROM user_account WHERE id = 'user-other-owner'",
+      "SELECT * FROM role WHERE id = 'role-other-owner'",
+      "SELECT * FROM user_role WHERE user_id = 'user-other-owner'",
+      "SELECT * FROM user_organization WHERE user_id = 'user-other-owner'",
+      "SELECT * FROM user_viewable_organization WHERE user_id = 'user-other-owner'",
+      "SELECT * FROM session WHERE user_id = 'user-other-owner'",
+    ];
+    const provisioned = snapshot();
+    const otherRows = otherQueries.map((query) =>
+      database.prepare(query).all(),
+    );
+    database.exec(`
+      INSERT INTO user_account (id, tenant_id, email, name, password_hash, status) VALUES ('user-added', 'sample', 'added@example.test', 'Added', 'hash', 'active');
+      INSERT INTO role (id, tenant_id, name, kind, permissions) VALUES ('role-added', 'sample', 'Added', 'custom', '[]');
+      INSERT INTO user_role (user_id, role_id) VALUES ('user-added', 'role-added');
+      INSERT INTO session (token_hash, user_id, tenant_id, expires_at) VALUES ('session-added', 'user-added', 'sample', '2030-01-01');
+    `);
+    for (const sql of [
+      buildRecordTeardownSql(
+        "sample",
+        seedRecordIds("sample", [], organizationName),
+      ),
+      buildAccessTeardownSql("sample"),
+    ]) {
+      for (const statement of sql
+        .split(";")
+        .map((value) => value.trim())
+        .filter(Boolean)) {
+        database.exec(statement);
+      }
+    }
+    for (const [index, query] of otherQueries.entries()) {
+      expect.soft(database.prepare(query).all()).toEqual(otherRows[index]);
+    }
+    for (const query of [
+      "SELECT * FROM user_account WHERE id = 'user-added'",
+      "SELECT * FROM role WHERE id = 'role-added'",
+      "SELECT * FROM user_role WHERE user_id = 'user-added'",
+      "SELECT * FROM session WHERE user_id = 'user-added'",
+    ]) {
+      expect.soft(database.prepare(query).all()).toEqual([]);
+    }
+    expect(snapshot()).toEqual(provisioned);
+    database.close();
+  });
+});
