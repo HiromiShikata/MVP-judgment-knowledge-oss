@@ -1,0 +1,11 @@
+node_modules
+dist
+.wrangler
+
+.dev.vars
+.wrangler/
+test-results/
+.e2e-prepared/
+playwright-report/
+
+web/.storybook/storybook.lock

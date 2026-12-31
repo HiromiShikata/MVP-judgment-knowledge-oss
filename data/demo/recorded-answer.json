@@ -1,0 +1,8 @@
+{
+  "matches": [
+    {
+      "id": "7",
+      "similarity": "pushとpull requestの重複ビルドに対し、検証経路を保って起動条件を絞る点が同じ。"
+    }
+  ]
+}
