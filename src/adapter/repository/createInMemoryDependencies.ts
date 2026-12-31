@@ -156,6 +156,7 @@ export const createInMemoryDependencies = (
       plans: [],
       appBaseUrl: "http://localhost",
       errorNotificationTo: null,
+      contactEmail: null,
       tenantDataDeletionEnabled: false,
       legalVersions: {
         termsOfService: "test",

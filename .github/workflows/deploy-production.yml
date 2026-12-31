@@ -15,6 +15,7 @@ permissions:
 jobs:
   deploy:
     if: inputs.target == 'production' && github.ref == 'refs/heads/main'
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 7
     env:
@@ -23,11 +24,27 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       PRODUCTION_D1_DATABASE_ID: ${{ vars.PRODUCTION_D1_DATABASE_ID }}
       PRODUCT_NAME: ${{ vars.PRODUCT_NAME }}
+      PAID_SAAS_ENABLED: ${{ vars.PAID_SAAS_ENABLED }}
+      TENANT_DATA_DELETION_ENABLED: ${{ vars.TENANT_DATA_DELETION_ENABLED }}
+      SES_ENDPOINT_URL: ${{ vars.SES_ENDPOINT_URL }}
+      CONSULTATION_MATCHER: ${{ vars.CONSULTATION_MATCHER }}
+      APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+      ERROR_NOTIFICATION_TO: ${{ vars.ERROR_NOTIFICATION_TO }}
+      CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+      SUPER_ADMIN_EMAIL: ${{ vars.SUPER_ADMIN_EMAIL }}
+      STRIPE_TAX_RATE_ID: ${{ vars.STRIPE_TAX_RATE_ID }}
+      TERMS_OF_SERVICE_VERSION: ${{ vars.TERMS_OF_SERVICE_VERSION }}
+      PRIVACY_POLICY_VERSION: ${{ vars.PRIVACY_POLICY_VERSION }}
+      COMMERCIAL_TRANSACTIONS_VERSION: ${{ vars.COMMERCIAL_TRANSACTIONS_VERSION }}
+      SUBSCRIPTION_PLANS_JSON: ${{ vars.SUBSCRIPTION_PLANS_JSON }}
+      SES_REGION: ${{ vars.SES_REGION }}
+      MAIL_FROM_ADDRESS: ${{ vars.MAIL_FROM_ADDRESS }}
       SECRET_ENCRYPTION_KEY: ${{ secrets.SECRET_ENCRYPTION_KEY }}
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
       STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
       SES_ACCESS_KEY_ID: ${{ secrets.SES_ACCESS_KEY_ID }}
       SES_SECRET_ACCESS_KEY: ${{ secrets.SES_SECRET_ACCESS_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

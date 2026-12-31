@@ -34,6 +34,11 @@ const paidEnv = (): Record<string, string | undefined> => ({
   SES_REGION: "ap-northeast-1",
   MAIL_FROM_ADDRESS: "noreply@example.test",
   SES_ENDPOINT_URL: "https://email.example.test",
+  CONTACT_EMAIL: "contact@example.test",
+  SUPER_ADMIN_EMAIL: "admin@example.test",
+  STRIPE_TAX_RATE_ID: "txr_1",
+  CONSULTATION_MATCHER: "anthropic",
+  ANTHROPIC_API_KEY: "anthropic-test-value",
 });
 
 describe("renderProductionWranglerToml", () => {
@@ -49,6 +54,37 @@ describe("renderProductionWranglerToml", () => {
     expect(
       rendered.endsWith('MAIL_FROM_ADDRESS = "noreply@example.test"\n'),
     ).toBe(true);
+  });
+
+  it("routes the production custom domain taken from APP_BASE_URL", () => {
+    const rendered = renderProductionWranglerToml(source, paidEnv());
+
+    expect(rendered).toContain(
+      '[[routes]]\npattern = "app.example.test"\ncustom_domain = true\n',
+    );
+    expect(rendered.indexOf("[[routes]]")).toBeLessThan(
+      rendered.indexOf("\n[vars]\n"),
+    );
+  });
+
+  it("writes the matcher and the contact settings as Worker vars without the anthropic key", () => {
+    const rendered = renderProductionWranglerToml(source, paidEnv());
+
+    expect(rendered).toContain('CONSULTATION_MATCHER = "anthropic"');
+    expect(rendered).toContain('CONTACT_EMAIL = "contact@example.test"');
+    expect(rendered).toContain('SUPER_ADMIN_EMAIL = "admin@example.test"');
+    expect(rendered).toContain('STRIPE_TAX_RATE_ID = "txr_1"');
+    expect(rendered).not.toContain("anthropic-test-value");
+    expect(rendered).not.toContain("ANTHROPIC_API_KEY");
+  });
+
+  it("renders no custom domain route when APP_BASE_URL is empty", () => {
+    const rendered = renderProductionWranglerToml(source, {
+      PRODUCTION_D1_DATABASE_ID: "00000000-0000-4000-8000-000000000001",
+      PAID_SAAS_ENABLED: "false",
+    });
+
+    expect(rendered).not.toContain("[[routes]]");
   });
 
   it("renders no paid secret and no paid value when the flag is off and they are absent", () => {
@@ -92,6 +128,17 @@ describe("renderProductionWranglerToml", () => {
       env: { ...paidEnv(), STRIPE_WEBHOOK_SECRET: undefined },
       expectedError:
         "Missing production secret or variable: STRIPE_WEBHOOK_SECRET",
+    },
+    {
+      name: "an anthropic matcher without its key",
+      env: { ...paidEnv(), ANTHROPIC_API_KEY: undefined },
+      expectedError: "Missing production secret or variable: ANTHROPIC_API_KEY",
+    },
+    {
+      name: "a missing tax rate id while the flag is on",
+      env: { ...paidEnv(), STRIPE_TAX_RATE_ID: undefined },
+      expectedError:
+        "Missing production secret or variable: STRIPE_TAX_RATE_ID",
     },
     {
       name: "a flag with no value",

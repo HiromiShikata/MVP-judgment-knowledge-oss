@@ -74,6 +74,7 @@ export type WorkerEnv = PaidSaasEnv &
     GOOGLE_CLIENT_SECRET?: string;
     STRIPE_SECRET_KEY?: string;
     STRIPE_WEBHOOK_SECRET?: string;
+    STRIPE_TAX_RATE_ID?: string;
     STRIPE_API_BASE_URL?: string;
   };
 
@@ -130,6 +131,7 @@ const paidSaasExternals = (env: WorkerEnv) =>
         payment: new StripePaymentAdapter({
           secretKey: env.STRIPE_SECRET_KEY ?? "",
           webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "",
+          taxRateId: env.STRIPE_TAX_RATE_ID ?? "",
           apiBaseUrl: env.STRIPE_API_BASE_URL ?? "https://api.stripe.com",
         }),
         oidc: new OidcAdapter(),

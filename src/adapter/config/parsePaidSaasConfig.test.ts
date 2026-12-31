@@ -21,6 +21,7 @@ const validEnv: PaidSaasEnv = {
   SUBSCRIPTION_PLANS_JSON: JSON.stringify([plan]),
   APP_BASE_URL: "https://app.example.test",
   ERROR_NOTIFICATION_TO: "ops@example.test",
+  CONTACT_EMAIL: "contact@example.test",
   TENANT_DATA_DELETION_ENABLED: "true",
   SECRET_ENCRYPTION_KEY: key,
   TERMS_OF_SERVICE_VERSION: "2026-01",
@@ -81,6 +82,16 @@ describe("parsePaidSaasConfig", () => {
       throws: "SECRET_ENCRYPTION_KEY",
     },
     {
+      name: "missing contact email names the variable",
+      env: { ...validEnv, CONTACT_EMAIL: " " },
+      throws: "CONTACT_EMAIL",
+    },
+    {
+      name: "contact email without an at sign names the variable",
+      env: { ...validEnv, CONTACT_EMAIL: "contact.example.test" },
+      throws: "CONTACT_EMAIL",
+    },
+    {
       name: "missing terms version names the variable",
       env: { ...validEnv, TERMS_OF_SERVICE_VERSION: "" },
       throws: "TERMS_OF_SERVICE_VERSION",
@@ -123,6 +134,18 @@ describe("parsePaidSaasConfig", () => {
     expect(parsePaidSaasConfig(env).productName).toBe(productName);
   });
 
+  it("yields the contact email when the paid SaaS is disabled and it is set", () => {
+    expect(
+      parsePaidSaasConfig({
+        PAID_SAAS_ENABLED: "false",
+        CONTACT_EMAIL: " contact@example.test ",
+      }).contactEmail,
+    ).toBe("contact@example.test");
+    expect(
+      parsePaidSaasConfig({ PAID_SAAS_ENABLED: "false" }).contactEmail,
+    ).toBe(null);
+  });
+
   it("yields the plans, the URL and the optional settings when enabled", () => {
     expect(parsePaidSaasConfig(validEnv)).toEqual({
       enabled: true,
@@ -130,6 +153,7 @@ describe("parsePaidSaasConfig", () => {
       plans: [plan],
       appBaseUrl: "https://app.example.test",
       errorNotificationTo: "ops@example.test",
+      contactEmail: "contact@example.test",
       tenantDataDeletionEnabled: true,
       legalVersions: {
         termsOfService: "2026-01",

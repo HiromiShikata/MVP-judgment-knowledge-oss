@@ -15,6 +15,7 @@ secret_names=(
   STRIPE_WEBHOOK_SECRET
   SES_ACCESS_KEY_ID
   SES_SECRET_ACCESS_KEY
+  ANTHROPIC_API_KEY
 )
 unset_secrets=()
 for name in "${secret_names[@]}"; do
@@ -50,6 +51,23 @@ check_settings() {
   pnpm exec tsx scripts/production-settings.ts
 }
 
+create_super_admin() {
+  if [ "${PAID_SAAS_ENABLED:-}" != "true" ]; then
+    echo "PAID_SAAS_ENABLED is not true, no SuperAdmin is created."
+    return 0
+  fi
+  local sql_file
+  sql_file="$(mktemp)"
+  if ! pnpm exec tsx scripts/ensure-super-admin.ts > "$sql_file"; then
+    rm -f "$sql_file"
+    return 1
+  fi
+  local status=0
+  env CI=true pnpm exec wrangler d1 execute DB --remote --config wrangler.production.toml --file "$sql_file" || status=$?
+  rm -f "$sql_file"
+  return "$status"
+}
+
 run_step "install" env "${unset_secrets[@]}" pnpm install --frozen-lockfile
 run_step "check production settings before any change" check_settings
 run_step "build" env "${unset_secrets[@]}" pnpm build
@@ -57,6 +75,7 @@ run_step "render production wrangler config" \
   pnpm exec tsx scripts/render-production-wrangler.ts
 run_step "D1 migrations" \
   env CI=true pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.production.toml
+run_step "create the first SuperAdmin when it does not exist" create_super_admin
 run_step "put paid runtime secrets to the Worker" \
   pnpm exec tsx scripts/put-production-secrets.ts
 run_step "deploy" \

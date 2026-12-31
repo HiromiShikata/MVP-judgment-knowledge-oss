@@ -21,6 +21,7 @@ const secretNames = [
   "STRIPE_WEBHOOK_SECRET",
   "SES_ACCESS_KEY_ID",
   "SES_SECRET_ACCESS_KEY",
+  "ANTHROPIC_API_KEY",
 ];
 
 const plan = {
@@ -42,6 +43,7 @@ const fakeSecrets: Record<string, string> = {
   STRIPE_WEBHOOK_SECRET: "fake-webhook-secret-for-script-test",
   SES_ACCESS_KEY_ID: "fake-ses-key-id-for-script-test",
   SES_SECRET_ACCESS_KEY: "fake-ses-secret-for-script-test",
+  ANTHROPIC_API_KEY: "fake-anthropic-key-for-script-test",
 };
 
 const plainValues: Record<string, string> = {
@@ -57,6 +59,9 @@ const plainValues: Record<string, string> = {
   MAIL_FROM_ADDRESS: "noreply@example.test",
   SES_ENDPOINT_URL: "https://email.example.test",
   TENANT_DATA_DELETION_ENABLED: "false",
+  CONTACT_EMAIL: "contact@example.test",
+  SUPER_ADMIN_EMAIL: "admin@example.test",
+  STRIPE_TAX_RATE_ID: "txr_script_test",
 };
 
 const flagOffEnv = (): Record<string, string> => ({
@@ -106,13 +111,18 @@ case "$1" in
             if [ "\${STUB_FAIL_STEP:-}" = "put" ]; then exit 1; fi
             exit 0
             ;;
+          scripts/ensure-super-admin.ts)
+            echo "SELECT 1;"
+            exit 0
+            ;;
         esac
         exit 9
         ;;
       wrangler)
         if [ "$3" = "d1" ]; then
-          echo "wrangler d1 migrations apply" >> "$STUB_LOG"
-          if [ "\${STUB_FAIL_STEP:-}" = "d1" ]; then exit 1; fi
+          echo "wrangler d1 $4 $5" >> "$STUB_LOG"
+          if [ "$4" = "migrations" ] && [ "\${STUB_FAIL_STEP:-}" = "d1" ]; then exit 1; fi
+          if [ "$4" = "execute" ] && [ "\${STUB_FAIL_STEP:-}" = "superadmin" ]; then exit 1; fi
           exit 0
         fi
         echo "wrangler $3" >> "$STUB_LOG"
@@ -174,6 +184,10 @@ const finishCalls = [
   "pnpm exec tsx scripts/put-production-secrets.ts",
   "wrangler deploy",
 ];
+const superAdminCalls = [
+  "pnpm exec tsx scripts/ensure-super-admin.ts",
+  "wrangler d1 execute DB",
+];
 
 describe("scripts/deploy-production.sh", () => {
   it.each([
@@ -192,8 +206,30 @@ describe("scripts/deploy-production.sh", () => {
       env: flagOnEnv(),
       stubFailStep: "",
       exitCode: 0,
-      expectedCalls: [...checkCalls, ...buildCalls, ...finishCalls],
+      expectedCalls: [
+        ...checkCalls,
+        ...buildCalls,
+        "wrangler d1 migrations apply",
+        ...superAdminCalls,
+        "pnpm exec tsx scripts/put-production-secrets.ts",
+        "wrangler deploy",
+      ],
       outputIncludes: "deploy completed",
+    },
+    {
+      name: "a failed SuperAdmin creation stops before the secrets and the deploy",
+      args: ["production"],
+      env: flagOnEnv(),
+      stubFailStep: "superadmin",
+      exitCode: 1,
+      expectedCalls: [
+        ...checkCalls,
+        ...buildCalls,
+        "wrangler d1 migrations apply",
+        ...superAdminCalls,
+      ],
+      outputIncludes:
+        "deploy failed at step: create the first SuperAdmin when it does not exist",
     },
     {
       name: "one missing secret stops at the settings check before any change",

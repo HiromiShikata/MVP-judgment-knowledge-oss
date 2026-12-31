@@ -13,6 +13,7 @@ export type PaidSaasEnv = {
   SUBSCRIPTION_PLANS_JSON?: string;
   APP_BASE_URL?: string;
   ERROR_NOTIFICATION_TO?: string;
+  CONTACT_EMAIL?: string;
   TENANT_DATA_DELETION_ENABLED?: string;
   SECRET_ENCRYPTION_KEY?: string;
   TERMS_OF_SERVICE_VERSION?: string;
@@ -28,6 +29,17 @@ const requiredString = (env: PaidSaasEnv, name: keyof PaidSaasEnv): string => {
   const value = env[name];
   if (value === undefined || value.trim() === "")
     return fail(name, "is missing");
+  return value;
+};
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const isEmailAddress = (value: string): boolean =>
+  emailPattern.test(value);
+
+const requiredEmail = (env: PaidSaasEnv, name: keyof PaidSaasEnv): string => {
+  const value = requiredString(env, name).trim();
+  if (!isEmailAddress(value)) return fail(name, "must be an email address");
   return value;
 };
 
@@ -107,6 +119,7 @@ export const parsePaidSaasConfig = (env: PaidSaasEnv): PaidSaasConfig => {
       plans: [],
       appBaseUrl: env.APP_BASE_URL ?? "",
       errorNotificationTo,
+      contactEmail: env.CONTACT_EMAIL?.trim() || null,
       tenantDataDeletionEnabled,
       legalVersions,
     };
@@ -122,6 +135,7 @@ export const parsePaidSaasConfig = (env: PaidSaasEnv): PaidSaasConfig => {
     plans: parsePlans(requiredString(env, "SUBSCRIPTION_PLANS_JSON")),
     appBaseUrl: requiredUrl(env),
     errorNotificationTo,
+    contactEmail: requiredEmail(env, "CONTACT_EMAIL"),
     tenantDataDeletionEnabled,
     legalVersions: {
       termsOfService: requiredString(env, "TERMS_OF_SERVICE_VERSION"),

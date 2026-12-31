@@ -96,6 +96,8 @@ paid-saas)
   pnpm exec wrangler dev --local --persist-to "$persist_dir" --port "$paid_port" --config wrangler.toml \
     --script scripts/stubAnthropicWorker.ts \
     --var PAID_SAAS_ENABLED:true \
+    --var CONTACT_EMAIL:contact@example.test \
+    --var STRIPE_TAX_RATE_ID:txr_e2e_standard \
     --var "APP_BASE_URL:${app_base_url}" \
     --var "SUBSCRIPTION_PLANS_JSON:${plans_json}" \
     --var "TERMS_OF_SERVICE_VERSION:${terms_version}" \

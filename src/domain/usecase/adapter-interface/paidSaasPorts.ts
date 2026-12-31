@@ -135,6 +135,7 @@ export type PaidSaasConfig = {
   plans: SubscriptionPlan[];
   appBaseUrl: string;
   errorNotificationTo: string | null;
+  contactEmail: string | null;
   tenantDataDeletionEnabled: boolean;
   legalVersions: LegalVersions;
 };

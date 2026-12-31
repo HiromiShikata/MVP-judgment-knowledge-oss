@@ -44,6 +44,7 @@ const paidSaas: PaidSaasConfig = {
   plans: [plan],
   appBaseUrl: APP_BASE_URL,
   errorNotificationTo: null,
+  contactEmail: "contact@example.test",
   productName: "判断ナレッジ",
   tenantDataDeletionEnabled: false,
   legalVersions: {
