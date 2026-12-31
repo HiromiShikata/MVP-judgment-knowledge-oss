@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import type { SeedJudgmentCaseFile } from "../src/domain/seed/SeedJudgmentCaseFile.js";
 import { seedRecordIds } from "../src/domain/seed/seedRecordIds.js";
 import {
+  buildAccessTeardownSql,
   buildAttachmentKeysQuery,
   buildDocumentIdsQuery,
   buildRecordTeardownSql,
@@ -115,9 +116,13 @@ export const runRecordTeardown = async (
 const optionsFrom = (argv: string[]) => {
   const options = new Map<string, string>();
   for (let index = 0; index < argv.length; index += 1)
-    if (argv[index]?.startsWith("--") && argv[index] !== "--dry-run")
+    if (
+      argv[index]?.startsWith("--") &&
+      argv[index] !== "--execute" &&
+      argv[index] !== "--dry-run"
+    )
       options.set(argv[index] as string, argv[++index] ?? "");
-  return { options, dryRun: argv.includes("--dry-run") };
+  return { options, execute: argv.includes("--execute") };
 };
 const required = (options: Map<string, string>, name: string) => {
   const value = options.get(name);
@@ -126,13 +131,13 @@ const required = (options: Map<string, string>, name: string) => {
 };
 
 export const parseTeardownArgs = (argv: string[]) => {
-  const { options, dryRun } = optionsFrom(argv);
+  const { options, execute } = optionsFrom(argv);
   const tenantId = required(options, "--tenant-id");
   const organizationName = required(options, "--organization-name");
-  return { options, dryRun, tenantId, organizationName };
+  return { options, execute, tenantId, organizationName };
 };
 const main = async () => {
-  const { options, dryRun, tenantId, organizationName } = parseTeardownArgs(
+  const { options, execute, tenantId, organizationName } = parseTeardownArgs(
     process.argv.slice(2),
   );
   const target = required(options, "--target") as Target;
@@ -161,10 +166,6 @@ const main = async () => {
     "--command",
     buildAttachmentKeysQuery(tenantId),
   ];
-  const documentQueryArgs = [
-    ...queryArgs.slice(0, -1),
-    buildDocumentIdsQuery(tenantId, seedIds),
-  ];
   const sqlArgsBase = [
     "d1",
     "execute",
@@ -174,25 +175,35 @@ const main = async () => {
     config,
     ...(persistTo ? ["--persist-to", persistTo] : []),
   ];
-  if (dryRun) {
-    const deleteArgs = buildR2DeleteArgs({
-      bucket,
-      key: "<storage-key>",
-      target,
-      config,
-      persistTo,
-    });
+  const recordSql = buildRecordTeardownSql(tenantId, seedIds);
+  const accessSql = buildAccessTeardownSql(tenantId, seedIds.organizationIds);
+  if (!execute) {
+    const runQuery = async (sql: string) =>
+      (await executeFile("wrangler", [...queryArgs.slice(0, -1), sql])).stdout;
+    const attachmentKeys = parseKeyRows(
+      await runQuery(buildAttachmentKeysQuery(tenantId)),
+      "storage_key",
+    );
+    const documentIds = parseKeyRows(
+      await runQuery(buildDocumentIdsQuery(tenantId, seedIds)),
+      "id",
+    );
+    const counts: { table: string; count: number }[] = [];
+    for (const statement of `${recordSql}\n${accessSql}`.split(";\n")) {
+      const match = /^DELETE FROM (\w+)(.*);?$/s.exec(
+        statement.trim().replace(/;$/, ""),
+      );
+      if (!match) throw new Error("Invalid teardown statement");
+      const rows = parseD1Results(
+        await runQuery(`SELECT COUNT(*) AS count FROM ${match[1]}${match[2]};`),
+      );
+      const count = rows[0]?.count;
+      if (rows.length !== 1 || typeof count !== "number")
+        throw new Error("Invalid teardown count");
+      counts.push({ table: match[1] as string, count });
+    }
     console.log(
-      JSON.stringify(
-        {
-          query: queryArgs,
-          documentQuery: documentQueryArgs,
-          delete: deleteArgs,
-          sql: [...sqlArgsBase, "--file", "<temporary-file>"],
-        },
-        null,
-        2,
-      ),
+      JSON.stringify({ counts, attachmentKeys, documentIds }, null, 2),
     );
     return;
   }
@@ -217,7 +228,7 @@ const main = async () => {
           );
         },
         runD1Sql: async () => {
-          await writeFile(file, buildRecordTeardownSql(tenantId, seedIds), {
+          await writeFile(file, `${recordSql}\n${accessSql}`, {
             mode: 0o600,
           });
           await executeFile("wrangler", [...sqlArgsBase, "--file", file]);

@@ -1,4 +1,5 @@
 # MVP-judgment-knowledge-oss
+
 Judgment knowledge MVP (multi-tenant prototype), open-source release
 
 判断ナレッジ MVP（マルチテナント）の実装です。
@@ -83,9 +84,9 @@ E2E_PORT=8899 E2E_PASSWORD='12文字以上のローカル用パスワード' pnp
 The resources are a D1 database, a Worker, an R2 bucket, Assets and the Workers AI binding. Get the values for each environment from Cloudflare and replace the example values. For remote, `D1_DATABASE_ID` is the ID of the D1 database you created; for local, it is `local-development`. To use Anthropic instead, set `CONSULTATION_MATCHER=anthropic` and configure the `ANTHROPIC_API_KEY` secret.
 
 | Environment | Worker                  | D1 database              | D1 ID               | R2 bucket                  | matcher      |
-| ------ | ----------------------- | ------------------------ | ------------------- | -------------------------- | ------------ |
-| local  | `example-worker-local`  | `mvp-judgment-knowledge` | `local-development` | `example-documents-local`  | `none`       |
-| remote | `example-worker-remote` | `example-db-remote`      | `example-d1-id`     | `example-documents-remote` | `workers-ai` |
+| ----------- | ----------------------- | ------------------------ | ------------------- | -------------------------- | ------------ |
+| local       | `example-worker-local`  | `mvp-judgment-knowledge` | `local-development` | `example-documents-local`  | `none`       |
+| remote      | `example-worker-remote` | `example-db-remote`      | `example-d1-id`     | `example-documents-remote` | `workers-ai` |
 
 ## Cloudflare initial setup
 
@@ -121,7 +122,7 @@ Remote provisioning, resource creation and the real deploy are for the operator 
 
 Do not run this procedure until the operator has approved it. Deploying to Cloudflare, creating remote resources and using Workers AI (billable) each need that approval.
 
-First check the Worker name you chose against the resource lists and the Workers list in the Cloudflare dashboard. Stop if a resource with the same name already exists.
+Check names with `npx wrangler d1 list` and `npx wrangler r2 bucket list` and check the Worker list in the dashboard before creating resources; stop if a name already exists.
 
 ```sh
 REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
@@ -130,7 +131,11 @@ D1_DATABASE_NAME='example-db-remote'
 R2_BUCKET_NAME='example-documents-remote'
 R2_PREVIEW_BUCKET_NAME='example-documents-preview-remote'
 CONSULTATION_MATCHER='workers-ai'
-WORKER_NAME="$WORKER_NAME" D1_DATABASE_NAME="$D1_DATABASE_NAME" R2_BUCKET_NAME="$R2_BUCKET_NAME" R2_PREVIEW_BUCKET_NAME="$R2_PREVIEW_BUCKET_NAME" CONSULTATION_MATCHER="$CONSULTATION_MATCHER" bash scripts/cloudflare-remote-setup.sh --d1 "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
+npx wrangler d1 create "$D1_DATABASE_NAME"
+# Note the database ID printed above.
+npx wrangler r2 bucket create "$R2_BUCKET_NAME"
+npx wrangler r2 bucket create "$R2_PREVIEW_BUCKET_NAME"
+D1_DATABASE_ID='<the id printed above>' WORKER_NAME="$WORKER_NAME" D1_DATABASE_NAME="$D1_DATABASE_NAME" R2_BUCKET_NAME="$R2_BUCKET_NAME" R2_PREVIEW_BUCKET_NAME="$R2_PREVIEW_BUCKET_NAME" CONSULTATION_MATCHER="$CONSULTATION_MATCHER" pnpm render:wrangler "$REMOTE_CONFIG_PATH"
 pnpm build
 ```
 
@@ -146,12 +151,13 @@ Run the real deploy only after the operator approves it.
 npx wrangler deploy --config "$REMOTE_CONFIG_PATH"
 ```
 
-Pass the passwords for migration and provisioning through environment variables.
+Enter the passwords without echoing them; they are passed only through environment variables and are not written to a file.
 
 ```sh
-export PROVISION_SUPER_ADMIN_PASSWORD='example-super-admin-password-1234'
-export PROVISION_OWNER_PASSWORD='example-owner-password-1234'
-export PROVISION_MEMBER_PASSWORD='example-member-password-1234'
+read -rs PROVISION_SUPER_ADMIN_PASSWORD
+read -rs PROVISION_OWNER_PASSWORD
+read -rs PROVISION_MEMBER_PASSWORD
+export PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
 pnpm provision:d1 --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --tenant-id sample --tenant-name 'Example Tenant' --organization-name 'Example Organization' --super-admin-email admin@example.test --super-admin-name 'Admin' --owner-email owner@example.test --owner-name 'Owner' --member-email member@example.test --member-name 'Member'
 unset PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
 unset PROVISION_SUPER_ADMIN_PASSWORD
@@ -212,12 +218,15 @@ kill "$(cat "$PWD/.tmp/wrangler-dev.pid")"
 
 This removes consultations and their attachments with R2 objects; recorded judgment cases with their deciders and criteria links; recorded (non-seed) criteria; registered (non-seed) documents with their uploaded files and R2 objects. Seed cases, seed criteria, seed deciders and seed documents are kept.
 
+First list the counts and object keys without changing anything, then execute the deletion.
+
 ```sh
 R2_PREVIEW_BUCKET_NAME='example-documents-preview'
 pnpm teardown:records --target local --config "$CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_PREVIEW_BUCKET_NAME" --persist-to "$PERSIST_DIR" --tenant-id sample --organization-name 'Example Organization'
+pnpm teardown:records --target local --config "$CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_PREVIEW_BUCKET_NAME" --persist-to "$PERSIST_DIR" --tenant-id sample --organization-name 'Example Organization' --execute
 ```
 
-The teardown does not return the whole database to its post-seed state. It deletes the records listed above, and organizations that are not in the seed data are deleted, whether they were created in the UI, by CSV import or by document extraction, together with their user links. The seed organizations and the organization created by provisioning are kept. Deciders and judgments that are not in the seed data are also deleted. User accounts and sessions are not deleted; a user whose only organization was deleted stays as a user without that organization. SuperAdmin keeps its links to the organizations that are kept.
+Records created after provisioning and organizations outside the seed and provisioned organization are deleted. Users and roles not created by provisioning are deleted, and all login sessions are deleted. Provisioned users, roles and their links to kept organizations are kept.
 
 ### 5. delete everything
 
@@ -238,9 +247,18 @@ test ! -e "$PWD/.tmp"
 These commands delete only the Worker, the records and stored objects, the R2 bucket and the D1 database identified by the given names. Do not run them during local verification.
 
 ```sh
-CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
+REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
 D1_DATABASE_NAME='example-db-remote'
 R2_BUCKET_NAME='example-documents-remote'
 WORKER_NAME='example-worker-remote'
-bash scripts/cloudflare-remote-teardown.sh --worker "$WORKER_NAME" --d1 "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --config "$CONFIG_PATH" --tenant-id sample --organization-name 'Example Organization'
+npx wrangler delete --config "$REMOTE_CONFIG_PATH"
+pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization'
+pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization' --execute
+npx wrangler r2 bucket delete "$R2_BUCKET_NAME"
+npx wrangler d1 delete "$D1_DATABASE_NAME"
+npx wrangler d1 list
+npx wrangler r2 bucket list
+npx wrangler deployments list --config "$REMOTE_CONFIG_PATH"
 ```
+
+Run each command one at a time. The Worker, D1 and R2 names must not appear in the respective outputs.

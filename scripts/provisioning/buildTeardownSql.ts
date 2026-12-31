@@ -42,3 +42,35 @@ export const buildRecordTeardownSql = (
     `DELETE FROM organization WHERE tenant_id=${tenant} AND id NOT IN (${keptOrganizationIds});`,
   ].join("\n");
 };
+
+export const buildAccessTeardownSql = (
+  tenantId: string,
+  keptOrganizationIds?: string[],
+): string => {
+  const users = ["user-superAdmin", `user-owner-${tenantId}`, "user-member"];
+  const roles = [
+    "role-superAdmin",
+    `role-owner-${tenantId}`,
+    `role-member-${tenantId}`,
+  ];
+  const userIds = users.map(toSqlLiteral).join(",");
+  const roleIds = roles.map(toSqlLiteral).join(",");
+  const pairs = users
+    .map(
+      (user, index) =>
+        `(${toSqlLiteral(user)},${toSqlLiteral(roles[index] as string)})`,
+    )
+    .join(",");
+  // Record teardown has already removed non-seed organizations when no list is supplied.
+  const organizations = keptOrganizationIds
+    ? keptOrganizationIds.map(toSqlLiteral).join(",") || "NULL"
+    : `SELECT id FROM organization WHERE tenant_id=${toSqlLiteral(tenantId)}`;
+  return [
+    "DELETE FROM session;",
+    `DELETE FROM user_role WHERE (user_id, role_id) NOT IN (VALUES ${pairs});`,
+    `DELETE FROM user_organization WHERE NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
+    `DELETE FROM user_viewable_organization WHERE NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
+    `DELETE FROM user_account WHERE id NOT IN (${userIds});`,
+    `DELETE FROM role WHERE id NOT IN (${roleIds});`,
+  ].join("\n");
+};
