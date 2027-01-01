@@ -35,10 +35,10 @@ npx wrangler dev --local --persist-to "$PERSIST_DIR" --port 8799
 
 文書の画面の「判断を抽出」は機能フラグ `document_extraction` で制御します。`feature_flag` テーブルに行がない、または `enabled` が 0 の間は無効で、抽出の API は 404 を返します。フラグは D1 の行で切り替えるため、コードのデプロイとは別に変更します。
 
-有効にするには、対象の D1 に次を実行します。
+有効にするには、対象の D1 に次を実行します。`D1_DATABASE_NAME` には、対象環境のデプロイ構成で D1 データベースに付けた `database_name` を設定してから実行します（リポジトリ既定の `wrangler.toml` では `mvp-judgment-knowledge` です）。
 
 ```sh
-npx wrangler d1 execute mvp-judgment-knowledge --remote --command "INSERT INTO feature_flag (name, enabled) VALUES ('document_extraction', 1) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled"
+npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --command "INSERT INTO feature_flag (name, enabled) VALUES ('document_extraction', 1) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled"
 ```
 
 無効にするには `enabled` を 0 にして同じ `INSERT` を実行します。
@@ -59,7 +59,7 @@ Deploy in this order. Publish the Worker only after the steps below are done.
 3. Before publishing the Worker, confirm that the `feature_flag` table exists in the target D1. Without it, `GET /api/session` returns 500 and no one can sign in:
 
    ```sh
-   npx wrangler d1 execute mvp-judgment-knowledge --remote --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'feature_flag'"
+   npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'feature_flag'"
    ```
 
    Continue only when the result lists `feature_flag`.
