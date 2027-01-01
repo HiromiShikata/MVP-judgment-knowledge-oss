@@ -31,6 +31,7 @@ export function SsoConnectionForm({
         </p>
       )}
       <form
+        className="sso-form"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           const elements = event.currentTarget.elements;
@@ -80,7 +81,7 @@ export function SsoConnectionForm({
             required={!connection?.hasClientSecret}
           />
         </label>
-        <label htmlFor={enabledId}>
+        <label htmlFor={enabledId} className="sso-check">
           <input
             id={enabledId}
             name="enabled"
@@ -89,7 +90,9 @@ export function SsoConnectionForm({
           />
           有効
         </label>
-        <Button type="submit">保存</Button>
+        <Button type="submit" className="primary">
+          保存
+        </Button>
       </form>
       <h3>コールバック URL</h3>
       <label htmlFor={callbackId}>

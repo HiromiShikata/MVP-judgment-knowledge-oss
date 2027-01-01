@@ -13,13 +13,13 @@ export function PasswordResetConfirmForm({
   const [mismatch, setMismatch] = useState(false);
   if (state === "done")
     return (
-      <Card>
+      <Card className="login-card">
         <h1>新しいパスワードを設定しました</h1>
         <a href="/login">ログイン</a>
       </Card>
     );
   return (
-    <Card>
+    <Card className="login-card">
       <h1>新しいパスワードの設定</h1>
       {state === "invalid" && (
         <p role="alert" className="alert">
@@ -65,7 +65,9 @@ export function PasswordResetConfirmForm({
             required
           />
         </label>
-        <Button type="submit">パスワードを設定する</Button>
+        <Button type="submit" className="primary">
+          パスワードを設定する
+        </Button>
       </form>
     </Card>
   );

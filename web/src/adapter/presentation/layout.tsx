@@ -126,9 +126,11 @@ export function Header({
   const configuredProductName = useProductName();
   const paidSaasEnabled = usePaidSaasEnabled();
   const brandName =
-    paidSaasEnabled === true && configuredProductName !== ""
-      ? configuredProductName
-      : "設計判断ライブラリ";
+    paidSaasEnabled === null
+      ? ""
+      : paidSaasEnabled
+        ? configuredProductName
+        : "設計判断ライブラリ";
   return (
     <header className="header top">
       <Button className="menu-button" aria-label="メニュー" onClick={onMenu}>

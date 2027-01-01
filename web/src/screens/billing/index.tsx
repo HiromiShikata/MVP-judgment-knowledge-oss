@@ -1,3 +1,4 @@
+import { Page } from "../../adapter/presentation/layout";
 import { SubscriptionContractPanel } from "./adapter/presentation/SubscriptionContractPanel";
 import { useSubscriptionContract } from "./adapter/repository/useSubscriptionContract";
 import { subscriptionContractModel } from "./domain/subscriptionContract";
@@ -5,8 +6,7 @@ import { subscriptionContractModel } from "./domain/subscriptionContract";
 export function SubscriptionPage() {
   const contract = useSubscriptionContract();
   return (
-    <section className="page">
-      <h1>契約</h1>
+    <Page title="契約">
       {contract.view !== null ? (
         <SubscriptionContractPanel
           model={subscriptionContractModel(contract.view)}
@@ -25,6 +25,6 @@ export function SubscriptionPage() {
           {contract.loadError ?? "読み込み中です。"}
         </p>
       )}
-    </section>
+    </Page>
   );
 }

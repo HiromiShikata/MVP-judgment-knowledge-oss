@@ -101,6 +101,16 @@ export function SubscriptionContractPanel({
             未払いの請求書を支払う
           </button>
         )}
+        {model.canOpenInvoice && model.canOpenPortal && (
+          <button
+            type="button"
+            className="button"
+            onClick={onOpenPortal}
+            disabled={busy}
+          >
+            支払いカードを変更する
+          </button>
+        )}
         {model.canOpenPortal && (
           <button
             type="button"
@@ -108,9 +118,7 @@ export function SubscriptionContractPanel({
             onClick={onOpenPortal}
             disabled={busy}
           >
-            {model.canOpenInvoice
-              ? "支払いカードを変更する"
-              : "支払いと契約を管理・解約"}
+            支払いと契約を管理・解約
           </button>
         )}
       </div>

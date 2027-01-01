@@ -11,14 +11,14 @@ export function TenantExportView({
   loading: boolean;
 }) {
   return (
-    <div>
+    <div className="export-cards">
       <section className="card" aria-labelledby="export-all-heading">
         <h2 id="export-all-heading">全データ</h2>
         <p>
           テナントのデータをすべて JSON
           で書き出します。パスワードや秘密の値は含みません。
         </p>
-        <a className="button" href="/api/tenant-export" download>
+        <a className="button primary" href="/api/tenant-export" download>
           JSON で書き出す
         </a>
       </section>

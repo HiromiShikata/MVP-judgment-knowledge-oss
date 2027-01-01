@@ -1,14 +1,17 @@
 import { Button, Card } from "../../../../adapter/presentation/ui";
+import { cn } from "../../../../lib/utils";
 
 export function RecoveryCodesPanel({
   codes,
   onDone,
+  className,
 }: {
   codes: string[];
   onDone: () => void;
+  className?: string;
 }) {
   return (
-    <Card>
+    <Card className={cn(className)}>
       <h2>回復コード</h2>
       <ol className="recovery-codes">
         {codes.map((code) => (
@@ -17,7 +20,7 @@ export function RecoveryCodesPanel({
           </li>
         ))}
       </ol>
-      <Button type="button" onClick={onDone}>
+      <Button type="button" className="primary" onClick={onDone}>
         保存したので完了する
       </Button>
     </Card>

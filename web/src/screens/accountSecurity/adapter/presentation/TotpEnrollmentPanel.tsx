@@ -1,5 +1,6 @@
 import { type FormEvent, useId } from "react";
 import { Button, Card, Input } from "../../../../adapter/presentation/ui";
+import { cn } from "../../../../lib/utils";
 import type { TotpEnrollment } from "../../domain/accountSecurity";
 import { totpQrDataUrl } from "./totpQrDataUrl";
 
@@ -7,14 +8,16 @@ export function TotpEnrollmentPanel({
   enrollment,
   invalid,
   onConfirm,
+  className,
 }: {
   enrollment: TotpEnrollment;
   invalid: boolean;
   onConfirm: (code: string) => void;
+  className?: string;
 }) {
   const codeId = useId();
   return (
-    <Card className="totp-enrollment">
+    <Card className={cn("totp-enrollment", className)}>
       <h2>認証アプリの登録</h2>
       <img
         className="totp-qr"

@@ -10,7 +10,7 @@ export function TotpDisableForm({
 }) {
   const passwordId = useId();
   return (
-    <Card>
+    <Card className="totp-disable">
       <h2>二要素認証の無効化</h2>
       {status === "disabled" && (
         <p role="status">二要素認証を無効にしました。</p>

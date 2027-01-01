@@ -16,7 +16,7 @@ export function SecondFactorForm({
   const codeId = useId();
   const isTotp = mode === "totp";
   return (
-    <Card>
+    <Card className="login-card">
       <h1>{isTotp ? "認証コード" : "回復コード"}</h1>
       {invalid && (
         <p role="alert" className="alert">
@@ -44,10 +44,13 @@ export function SecondFactorForm({
             required
           />
         </label>
-        <Button type="submit">確認する</Button>
+        <Button type="submit" className="primary">
+          確認する
+        </Button>
       </form>
       <Button
         type="button"
+        className="mode-switch"
         onClick={() => onModeChange(isTotp ? "recoveryCode" : "totp")}
       >
         {isTotp ? "回復コードを使う" : "認証アプリのコードを使う"}

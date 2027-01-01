@@ -10,7 +10,7 @@ export function PasswordResetRequestForm({
 }) {
   const emailId = useId();
   return (
-    <Card>
+    <Card className="login-card">
       <h1>パスワードの再設定</h1>
       {submitted ? (
         <p role="status">メールを送信しました。受信箱を確認してください。</p>
@@ -37,7 +37,9 @@ export function PasswordResetRequestForm({
               required
             />
           </label>
-          <Button type="submit">再設定のメールを送る</Button>
+          <Button type="submit" className="primary">
+            再設定のメールを送る
+          </Button>
         </form>
       )}
     </Card>

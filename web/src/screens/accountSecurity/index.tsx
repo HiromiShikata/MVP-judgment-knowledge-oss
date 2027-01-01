@@ -27,14 +27,14 @@ import type {
 export function PasswordResetPage() {
   const [submitted, setSubmitted] = useState(false);
   return (
-    <section className="page">
+    <div className="login-screen">
       <PasswordResetRequestForm
         submitted={submitted}
         onSubmit={(email) => {
           void requestPasswordReset(email).then(() => setSubmitted(true));
         }}
       />
-    </section>
+    </div>
   );
 }
 
@@ -44,7 +44,7 @@ export function PasswordResetConfirmPage() {
     token === "" ? "invalid" : "editing",
   );
   return (
-    <section className="page">
+    <div className="login-screen">
       <PasswordResetConfirmForm
         state={state}
         onSubmit={(password) => {
@@ -53,7 +53,7 @@ export function PasswordResetConfirmPage() {
           );
         }}
       />
-    </section>
+    </div>
   );
 }
 
@@ -62,7 +62,7 @@ export function LoginSecondFactorPage() {
   const [mode, setMode] = useState<SecondFactorMode>("totp");
   const [invalid, setInvalid] = useState(false);
   return (
-    <section className="page">
+    <div className="login-screen">
       <SecondFactorForm
         mode={mode}
         invalid={invalid}
@@ -74,7 +74,7 @@ export function LoginSecondFactorPage() {
           });
         }}
       />
-    </section>
+    </div>
   );
 }
 
@@ -92,27 +92,29 @@ export function LoginEnrollmentPage() {
   }, []);
   if (failed)
     return (
-      <section className="page">
-        <Card>
+      <div className="login-screen">
+        <Card className="login-card">
           <p role="alert" className="alert">
             登録を開始できません。ログインからやり直してください。
           </p>
         </Card>
-      </section>
+      </div>
     );
   if (recoveryCodes)
     return (
-      <section className="page">
+      <div className="login-screen">
         <RecoveryCodesPanel
+          className="login-card"
           codes={recoveryCodes}
           onDone={() => navigate("/")}
         />
-      </section>
+      </div>
     );
   if (!enrollment) return null;
   return (
-    <section className="page">
+    <div className="login-screen">
       <TotpEnrollmentPanel
+        className="login-card"
         enrollment={enrollment}
         invalid={invalid}
         onConfirm={(code) => {
@@ -122,7 +124,7 @@ export function LoginEnrollmentPage() {
           });
         }}
       />
-    </section>
+    </div>
   );
 }
 

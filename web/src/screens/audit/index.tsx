@@ -1,4 +1,5 @@
 import { FormResultNotice } from "../../adapter/presentation/FormResultNotice";
+import { Page } from "../../adapter/presentation/layout";
 import { useCanManageContract } from "../../adapter/presentation/sessionPermissions";
 import { paymentRequiredReason } from "../../adapter/repository/apiFailure";
 import { AuditLogPanel } from "./adapter/presentation/AuditLogPanel";
@@ -8,8 +9,7 @@ export function AuditLogPage() {
   const audit = useAuditLog();
   const canManageContract = useCanManageContract();
   return (
-    <section className="page">
-      <h1>監査ログ</h1>
+    <Page title="監査ログ">
       {audit.paymentRequired ? (
         <FormResultNotice
           result={{
@@ -21,6 +21,6 @@ export function AuditLogPage() {
       ) : (
         <AuditLogPanel state={audit.state} onLoadMore={audit.loadMore} />
       )}
-    </section>
+    </Page>
   );
 }

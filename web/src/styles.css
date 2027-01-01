@@ -383,6 +383,10 @@ label.lbl,
   display: grid;
   gap: 10px;
 }
+.export-cards {
+  display: grid;
+  gap: 16px;
+}
 .cols2 {
   grid-template-columns: 1fr 1fr;
 }
@@ -1428,6 +1432,7 @@ table.t tr.empty td {
 .login-screen {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 24px;
@@ -1462,6 +1467,9 @@ table.t tr.empty td {
   align-items: center;
 }
 .tenant-owner-card {
+  margin-top: 16px;
+}
+.totp-disable {
   margin-top: 16px;
 }
 .app {
@@ -1607,6 +1615,7 @@ main.content {
   margin: 24px 0 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 320px));
+  justify-content: center;
   gap: 20px;
 }
 .plan-list > li {
@@ -1634,6 +1643,9 @@ main.content {
 }
 .session-logout {
   margin-top: 24px;
+}
+.mode-switch {
+  margin-top: 12px;
 }
 .agreement-check {
   display: flex;
@@ -1682,6 +1694,19 @@ main.content {
 }
 .plan-choice {
   width: min(1080px, 100%);
+}
+.sso-form {
+  display: grid;
+  gap: 12px;
+}
+.sso-form label {
+  display: grid;
+  gap: 4px;
+}
+.sso-form .sso-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .plan-list dl {
   display: grid;
