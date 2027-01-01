@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { TenantSubscription } from "../../../domain/entity/TenantSubscription.js";
 import type { Clock } from "../../../domain/usecase/adapter-interface/paidSaasPorts.js";
 import type { AppDependencies } from "../../../domain/usecase/adapter-interface/ports.js";
@@ -119,11 +119,31 @@ const rowsOutsideRecords = (exported: Record<string, unknown[]>): number =>
     .reduce((count, [, rows]) => count + rows.length, 0);
 
 describe("a cancelled company's data over the D1 and R2 adapters", () => {
-  it("stays usable to the last day, stops after it, keeps the Owner's export, and deletes the company's rows and files on day 90 only while the setting is on", async () => {
-    const { app, dependencies } = await createApiFixture({
+  type Fixture = Awaited<ReturnType<typeof createApiFixture>>;
+  let app: Fixture["app"];
+  let dependencies: Fixture["dependencies"];
+  let clock: SettableClock;
+  let ownerA: string;
+  let ownerB: string;
+  // Answers the company gives on day 0, recorded while the days run so that each stage can check them.
+  const observed: {
+    dayZeroStatus?: number;
+    exportStatus?: number;
+    dayZeroExport?: string;
+  } = {};
+  const statusOf = async (cookie: string, path: string) =>
+    (await call(app, cookie, "GET", path)).status;
+  const companyARows = async () =>
+    rowsOutsideRecords(await dependencies.tenantData.exportAll("tenant-a"));
+  const companyAFile = () => dependencies.fileStorage.getFile("doc-a");
+
+  beforeAll(async () => {
+    const fixture = await createApiFixture({
       workerEnv: paidWorkerEnv,
     });
-    const clock = new SettableClock(new Date(PERIOD_END.getTime() - 1));
+    app = fixture.app;
+    dependencies = fixture.dependencies;
+    clock = new SettableClock(new Date(PERIOD_END.getTime() - 1));
     dependencies.clock = clock;
 
     await bootstrapTenant(dependencies, {
@@ -185,24 +205,21 @@ describe("a cancelled company's data over the D1 and R2 adapters", () => {
       new Uint8Array([4, 5, 6]),
     );
 
-    const ownerA = await loginAs(app, "owner-a@example.test", OWNER_A_PASSWORD);
-    const ownerB = await loginAs(app, "owner-b@example.test", OWNER_B_PASSWORD);
-    const statusOf = async (cookie: string, path: string) =>
-      (await call(app, cookie, "GET", path)).status;
-    const companyARows = async () =>
-      rowsOutsideRecords(await dependencies.tenantData.exportAll("tenant-a"));
-    const companyAFile = () => dependencies.fileStorage.getFile("doc-a");
+    ownerA = await loginAs(app, "owner-a@example.test", OWNER_A_PASSWORD);
+    ownerB = await loginAs(app, "owner-b@example.test", OWNER_B_PASSWORD);
+  });
 
+  it("stays usable to the last day", async () => {
     expect(await statusOf(ownerA, "/api/documents")).toBe(200);
 
     for (let day = 0; day <= RETENTION_DAYS - 1; day += 1) {
       clock.set(new Date(PERIOD_END.getTime() + day * DAY_MS));
       await runTenantLifecycle(dependencies);
       if (day === 0) {
-        expect(await statusOf(ownerA, "/api/documents")).toBe(402);
+        observed.dayZeroStatus = await statusOf(ownerA, "/api/documents");
         const exported = await call(app, ownerA, "GET", "/api/tenant-export");
-        expect(exported.status).toBe(200);
-        expect(await exported.text()).toContain(DOCUMENT_TITLE);
+        observed.exportStatus = exported.status;
+        observed.dayZeroExport = await exported.text();
       }
     }
     expect(clock.now().getTime()).toBe(
@@ -210,13 +227,23 @@ describe("a cancelled company's data over the D1 and R2 adapters", () => {
     );
     expect(await companyARows()).toBeGreaterThan(0);
     expect(await companyAFile()).not.toBeNull();
+  });
 
+  it("stops after the period end and keeps the Owner's export", () => {
+    expect(observed.dayZeroStatus).toBe(402);
+    expect(observed.exportStatus).toBe(200);
+    expect(observed.dayZeroExport).toContain(DOCUMENT_TITLE);
+  });
+
+  it("keeps the company's rows and files on day 90 while the setting is off", async () => {
     clock.set(new Date(PERIOD_END.getTime() + RETENTION_DAYS * DAY_MS));
     paidConfigSwitch(dependencies, false);
     await runTenantLifecycle(dependencies);
     expect(await companyARows()).toBeGreaterThan(0);
     expect(await companyAFile()).not.toBeNull();
+  });
 
+  it("deletes the company's rows and files on day 90 while the setting is on", async () => {
     paidConfigSwitch(dependencies, true);
     await runTenantLifecycle(dependencies);
     expect(await companyARows()).toBe(0);
@@ -232,7 +259,9 @@ describe("a cancelled company's data over the D1 and R2 adapters", () => {
     ).toBeGreaterThan(0);
     expect(await dependencies.fileStorage.getFile("doc-b")).not.toBeNull();
     expect(await statusOf(ownerB, "/api/documents")).toBe(200);
+  });
 
+  it("runs again without changing any company's data", async () => {
     const snapshot = async () =>
       JSON.stringify({
         a: await dependencies.tenantData.exportAll("tenant-a"),
