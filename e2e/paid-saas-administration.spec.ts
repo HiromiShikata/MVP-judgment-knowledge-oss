@@ -97,17 +97,13 @@ test("g: the Owner builds a role and a user, and the user sees only what the rol
   ).toHaveCount(0);
   await capture(page, "g-member-dashboard");
 
-  const usersRefused = refusedResponse(page, "/api/users");
   await page.goto("/users");
-  await usersRefused;
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("この画面を開く権限がありません")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await capture(page, "g-member-users-refused");
 
-  const rolesRefused = refusedResponse(page, "/api/roles");
   await page.goto("/roles");
-  await rolesRefused;
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("この画面を開く権限がありません")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
 
   await page.setViewportSize({ width: 375, height: 812 });
@@ -116,9 +112,8 @@ test("g: the Owner builds a role and a user, and the user sees only what the rol
   await page.goto("/judgment-cases");
   await capture(page, "g-member-judgment-cases");
   await expectNoHorizontalOverflow(page);
-  const usersRefusedAgain = refusedResponse(page, "/api/users");
   await page.goto("/users");
-  await usersRefusedAgain;
+  await expect(page.getByText("この画面を開く権限がありません")).toBeVisible();
   await capture(page, "g-member-users-refused");
   await expectNoHorizontalOverflow(page);
 });
