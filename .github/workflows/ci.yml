@@ -187,7 +187,7 @@ jobs:
         run: pnpm exec playwright test --project=paid-saas --grep "${{ matrix.scenes }}"
       - name: upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-paid-saas-${{ matrix.group }}-test-results
           path: test-results/
