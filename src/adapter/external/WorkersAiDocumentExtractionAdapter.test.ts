@@ -451,7 +451,6 @@ describe("WorkersAiDocumentExtractionAdapter", () => {
           title: "Sample document",
           source: { kind: "url", url: `${scheme}://example.test/source` },
         });
-        // Attach a handler immediately, but do not await the pending fetch.
         void result.catch(() => {});
         await Promise.resolve();
         if (fetch.mock.calls.length === 0) await result;
