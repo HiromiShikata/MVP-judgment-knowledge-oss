@@ -34,6 +34,8 @@ class SettableClock implements Clock {
 
 const paidWorkerEnv: Partial<WorkerEnv> = {
   PAID_SAAS_ENABLED: "true",
+  CONTACT_EMAIL: "contact@example.test",
+  STRIPE_TAX_RATE_ID: "txr_test_standard",
   TENANT_DATA_DELETION_ENABLED: "true",
   SUBSCRIPTION_PLANS_JSON: JSON.stringify([
     {
