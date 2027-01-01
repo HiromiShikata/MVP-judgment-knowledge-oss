@@ -23,6 +23,7 @@ export const buildRecordTeardownSql = (
     .map(toSqlLiteral)
     .join(",");
   const recordedJudgmentCase = `SELECT id FROM judgment_case WHERE tenant_id=${tenant} AND id NOT IN (${seedCaseIds})`;
+  const recordedCriterion = `SELECT id FROM judgment_criterion WHERE tenant_id=${tenant} AND id NOT IN (${seedCriterionIds})`;
   const recordedDocument = `SELECT id FROM document WHERE tenant_id=${tenant} AND id NOT IN (${seedDocumentIds})`;
   const notSeedOrganization = `SELECT id FROM organization WHERE tenant_id=${tenant} AND id NOT IN (${keptOrganizationIds})`;
   return [
@@ -30,11 +31,11 @@ export const buildRecordTeardownSql = (
     `DELETE FROM consultation_judgment_case WHERE consultation_id IN (SELECT id FROM consultation WHERE tenant_id=${tenant});`,
     `DELETE FROM consultation WHERE tenant_id=${tenant};`,
     `DELETE FROM judgment_case_decider WHERE judgment_case_id IN (${recordedJudgmentCase});`,
-    `DELETE FROM judgment_case_criterion WHERE judgment_case_id IN (${recordedJudgmentCase});`,
+    `DELETE FROM judgment_case_criterion WHERE judgment_case_id IN (${recordedJudgmentCase}) OR criterion_id IN (${recordedCriterion});`,
     `DELETE FROM judgment_case WHERE tenant_id=${tenant} AND id NOT IN (${seedCaseIds});`,
     `DELETE FROM judgment_case_decider WHERE decider_id IN (SELECT id FROM decider WHERE tenant_id=${tenant} AND id NOT IN (${seedDeciderIds}));`,
     `DELETE FROM decider WHERE tenant_id=${tenant} AND id NOT IN (${seedDeciderIds});`,
-    `DELETE FROM judgment_criterion WHERE tenant_id=${tenant} AND id NOT IN (${seedCriterionIds}) AND id NOT IN (SELECT criterion_id FROM judgment_case_criterion WHERE judgment_case_id IN (${seedCaseIds}) OR judgment_case_id NOT IN (SELECT id FROM judgment_case WHERE tenant_id=${tenant}));`,
+    `DELETE FROM judgment_criterion WHERE tenant_id=${tenant} AND id NOT IN (${seedCriterionIds});`,
     `DELETE FROM uploaded_file WHERE document_id IN (${recordedDocument});`,
     `DELETE FROM document WHERE tenant_id=${tenant} AND id NOT IN (${seedDocumentIds});`,
     `DELETE FROM user_organization WHERE organization_id IN (${notSeedOrganization});`,

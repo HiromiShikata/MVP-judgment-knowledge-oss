@@ -984,3 +984,52 @@ describe("teardown dry-run counts", () => {
     database.close();
   });
 });
+
+describe("teardown of criteria linked to seeded judgment cases", () => {
+  it("removes a criterion added after provisioning even when a seeded judgment case links to it", async () => {
+    const seed = JSON.parse(
+      await readFile(`${projectRoot}/data/seed/judgment-cases.json`, "utf8"),
+    ) as SeedJudgmentCaseFile[];
+    const database = await createProvisionedDatabase(
+      "sample",
+      undefined,
+      "Example Organization",
+    );
+    const seededCaseId = seedRecordIds("sample", seed, "Example Organization")
+      .judgmentCaseIds[0] as string;
+    database.exec(`
+      INSERT INTO judgment_criterion (id, tenant_id, name) VALUES ('criterion-interview', 'sample', 'Interview criterion');
+      INSERT INTO judgment_case_criterion (judgment_case_id, criterion_id) VALUES ('${seededCaseId}', 'criterion-interview');
+    `);
+    const sql = `${buildRecordTeardownSql("sample", seedRecordIds("sample", seed, "Example Organization"))}\n${buildAccessTeardownSql("sample")}`;
+    const counted = buildTeardownCountQueries(sql).map(({ table, query }) => ({
+      table,
+      count: (database.prepare(query).get() as { count: number }).count,
+    }));
+    const removed = new Map<string, number>();
+    for (const statement of sql
+      .split(";")
+      .map((value) => value.trim())
+      .filter(Boolean)) {
+      const table = /^DELETE FROM (\w+)/.exec(statement)?.[1] as string;
+      removed.set(
+        table,
+        (removed.get(table) ?? 0) +
+          Number(database.prepare(statement).run().changes),
+      );
+    }
+    expect(counted).toEqual(
+      [...removed].map(([table, count]) => ({ table, count })),
+    );
+    expect(
+      (
+        database
+          .prepare(
+            "SELECT COUNT(*) AS count FROM judgment_criterion WHERE id = 'criterion-interview'",
+          )
+          .get() as { count: number }
+      ).count,
+    ).toBe(0);
+    database.close();
+  });
+});
