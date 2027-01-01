@@ -159,21 +159,16 @@ read -rs PROVISION_OWNER_PASSWORD
 read -rs PROVISION_MEMBER_PASSWORD
 export PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
 pnpm provision:d1 --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --tenant-id sample --tenant-name 'Example Tenant' --organization-name 'Example Organization' --super-admin-email admin@example.test --super-admin-name 'Admin' --owner-email owner@example.test --owner-name 'Owner' --member-email member@example.test --member-name 'Member'
-unset PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
-unset PROVISION_SUPER_ADMIN_PASSWORD
-unset PROVISION_OWNER_PASSWORD
-unset PROVISION_MEMBER_PASSWORD
 ```
 
-Set the deployed Worker URL and the provisioning passwords in environment variables, then check the three logins and the 24 judgment cases. The passwords are passed to curl through standard input.
+The three passwords stay in the shell environment from the `read -rs` step until the verification below has finished. Run the verification in the same shell, without typing the passwords again.
+
+Set the deployed Worker URL, then check the three logins and the 24 judgment cases. The passwords are passed to curl through standard input.
 
 ```sh
 WORKER_URL='https://example-worker-remote.example.workers.dev'
 JAR_DIR="$PWD/.tmp/remote-jars"
 mkdir -p "$JAR_DIR"
-export PROVISION_SUPER_ADMIN_PASSWORD='example-super-admin-password-1234'
-export PROVISION_OWNER_PASSWORD='example-owner-password-1234'
-export PROVISION_MEMBER_PASSWORD='example-member-password-1234'
 python3 -c 'import json, os; print(json.dumps({"email": "admin@example.test", "password": os.environ["PROVISION_SUPER_ADMIN_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/admin.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (admin) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
 python3 -c 'import json, os; print(json.dumps({"email": "owner@example.test", "password": os.environ["PROVISION_OWNER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/owner.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (owner) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
 python3 -c 'import json, os; print(json.dumps({"email": "member@example.test", "password": os.environ["PROVISION_MEMBER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/member.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (member) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
@@ -226,7 +221,17 @@ pnpm teardown:records --target local --config "$CONFIG_PATH" --database "$D1_DAT
 pnpm teardown:records --target local --config "$CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_PREVIEW_BUCKET_NAME" --persist-to "$PERSIST_DIR" --tenant-id sample --organization-name 'Example Organization' --execute
 ```
 
-Records created after provisioning and organizations outside the seed and provisioned organization are deleted. Users and roles not created by provisioning are deleted, and all login sessions are deleted. Provisioned users, roles and their links to kept organizations are kept.
+Remote (operator only): run the same two commands against the remote database, after the remote provisioning, the first to list and the second to delete. Do not run them during local verification.
+
+```sh
+REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
+D1_DATABASE_NAME='example-db-remote'
+R2_BUCKET_NAME='example-documents-remote'
+pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization'
+pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization' --execute
+```
+
+Records created after provisioning and organizations outside the seed and provisioned organization are deleted, together with their links to users. Users and roles not created by provisioning are deleted, and all login sessions are deleted. The three provisioned users (SuperAdmin, Owner and member) and the provisioned roles are kept with their current names, roles and passwords, as they are at teardown time; teardown does not reset any password. Their links to kept organizations are kept.
 
 ### 5. delete everything
 
@@ -244,7 +249,7 @@ test ! -e "$PWD/.tmp"
 
 #### Remote teardown (operator only)
 
-These commands delete only the Worker, the records and stored objects, the R2 bucket and the D1 database identified by the given names. Do not run them during local verification.
+These commands delete only the Worker, the R2 bucket and the D1 database identified by the given names. Run the remote records teardown of step 4 first, because it needs the database. Do not run them during local verification.
 
 ```sh
 REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
@@ -252,8 +257,6 @@ D1_DATABASE_NAME='example-db-remote'
 R2_BUCKET_NAME='example-documents-remote'
 WORKER_NAME='example-worker-remote'
 npx wrangler delete --config "$REMOTE_CONFIG_PATH"
-pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization'
-pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization' --execute
 npx wrangler r2 bucket delete "$R2_BUCKET_NAME"
 npx wrangler d1 delete "$D1_DATABASE_NAME"
 npx wrangler d1 list
