@@ -456,7 +456,7 @@ test("i: the Owner is refused an internal provider, saves Google, and a user of 
   const providerRequest = page.waitForRequest(
     (request) => new URL(request.url()).hostname === "accounts.google.com",
   );
-  await page.getByLabel("会社のアカウントでログイン").fill(member);
+  await page.getByLabel("会社のメールアドレス").fill(member);
   await page.getByRole("button", { name: "シングルサインオンへ進む" }).click();
   const authorizationUrl = new URL((await providerRequest).url());
   expect(authorizationUrl.origin).toBe(publicSsoIssuer);

@@ -38,7 +38,7 @@ export function LegalDocumentView({
   const blocks = withoutLeadingTitle(parseMarkdownBlocks(bodyMarkdown), title);
   return (
     <Card className="legal-document">
-      <h1>{title}</h1>
+      <h1 className="page-title">{title}</h1>
       <p className="muted">版 {version}</p>
       {blocks.map(renderBlock)}
     </Card>

@@ -24,7 +24,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { signedInLandingPath } from "../../screens/signup/domain/signupLanding";
 import type { Session as SessionBase } from "../../shared/session";
-import { usePaidSaasEnabled, useProductName } from "./productName";
+import { useBrandName } from "./brandName";
+import { useProductName } from "./productName";
 import { SessionPermissionsContext } from "./sessionPermissions";
 import { visibleSidebarGroups } from "./sidebarLinks";
 import { Button } from "./ui";
@@ -123,14 +124,7 @@ export function Header({
   onTenantChange: (tenantId: string) => void;
   onLogout: () => void;
 }) {
-  const configuredProductName = useProductName();
-  const paidSaasEnabled = usePaidSaasEnabled();
-  const brandName =
-    paidSaasEnabled === null
-      ? ""
-      : paidSaasEnabled
-        ? configuredProductName
-        : "設計判断ライブラリ";
+  const brandName = useBrandName();
   return (
     <header className="header top">
       <Button className="menu-button" aria-label="メニュー" onClick={onMenu}>

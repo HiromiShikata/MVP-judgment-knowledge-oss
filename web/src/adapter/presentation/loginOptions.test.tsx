@@ -35,7 +35,7 @@ describe("login options with the paid features on", () => {
       <LoginAlternatives googleLogin={null} paidFeaturesOn={true} />,
     );
     const links = render(<LoginLinks paidFeaturesOn={true} />);
-    expect(alternatives).toContain("会社のアカウントでログイン");
+    expect(alternatives).toContain("会社のメールアドレス");
     expect(alternatives).toContain("シングルサインオンへ進む");
     expect(alternatives).toContain("または");
     expect(links).toContain("パスワードを忘れた場合");

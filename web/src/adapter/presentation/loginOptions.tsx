@@ -16,7 +16,7 @@ export function LoginAlternatives({
       {paidFeaturesOn && (
         <form action="/api/auth/oidc/start" method="get">
           <label htmlFor="login-sso-email">
-            会社のアカウントでログイン
+            会社のメールアドレス
             <Input
               id="login-sso-email"
               name="email"

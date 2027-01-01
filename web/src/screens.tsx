@@ -56,6 +56,7 @@ import {
   ownerTenantNameForRow,
   shouldLoadTenants,
 } from "./adapter/presentation/accessGate";
+import { useBrandName } from "./adapter/presentation/brandName";
 import { buildLineChartModel } from "./adapter/presentation/chart";
 import {
   ConsultSubmitButton,
@@ -63,6 +64,7 @@ import {
 } from "./adapter/presentation/consultSubmit";
 import { FormResultNotice } from "./adapter/presentation/FormResultNotice";
 import { Page } from "./adapter/presentation/layout";
+import { usePaidSaasEnabled } from "./adapter/presentation/productName";
 
 import { useCanManageContract } from "./adapter/presentation/sessionPermissions";
 import {
@@ -282,6 +284,7 @@ export function LoginPage({
   const navigate = useNavigate();
   const { offering } = useSignupOffering();
   const paidFeaturesOn = offering !== null;
+  const brandName = useBrandName();
   const googleError =
     new URLSearchParams(window.location.search).get("error") === "google";
   const [passwordFailed, setPasswordFailed] = useState(false);
@@ -312,7 +315,7 @@ export function LoginPage({
   return (
     <main className="login-screen">
       <Card className="login-card">
-        <h1>設計判断ライブラリ</h1>
+        <h1>{brandName || "\u00a0"}</h1>
         {googleError && (
           <div role="alert" className="alert">
             Google でログインできませんでした
@@ -2211,6 +2214,7 @@ export function UserForm({
 export function UsersPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
+  const showGoogleAccount = usePaidSaasEnabled() === false;
   const result = useApiResult<{ items: UserItem[]; total: number }>(
     `/api/users?q=${encodeURIComponent(q)}`,
     { items: [], total: 0 },
@@ -2293,7 +2297,7 @@ export function UsersPage() {
           className="user-list-table"
           headers={[
             "氏名",
-            "Google アカウント",
+            ...(showGoogleAccount ? ["Google アカウント"] : []),
             "テナント",
             "ロール",
             "所属組織",
@@ -2319,7 +2323,9 @@ export function UsersPage() {
               >
                 {item.name}
               </button>,
-              item.status === "active" ? "登録済み" : "招待済み",
+              ...(showGoogleAccount
+                ? [item.status === "active" ? "登録済み" : "招待済み"]
+                : []),
               session.data.tenant?.name ?? "—",
               item.roles.map((role) => role.name).join("、"),
               item.organizations

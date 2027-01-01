@@ -1614,7 +1614,7 @@ main.content {
   padding: 0;
   margin: 24px 0 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 320px));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 320px));
   justify-content: center;
   gap: 20px;
 }
@@ -1744,6 +1744,13 @@ main.content {
 }
 .legal-paragraph {
   white-space: pre-line;
+}
+.legal-document > .page-title,
+.legal-document > .muted {
+  margin-bottom: 12px;
+}
+.legal-document > * + * {
+  margin-top: 12px;
 }
 .totp-enrollment {
   display: grid;
