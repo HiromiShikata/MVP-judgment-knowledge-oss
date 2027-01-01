@@ -10,6 +10,7 @@ import {
   buildAttachmentKeysQuery,
   buildDocumentIdsQuery,
   buildRecordTeardownSql,
+  buildTeardownCountQueries,
 } from "./provisioning/buildTeardownSql.js";
 
 const executeFile = promisify(execFile);
@@ -189,18 +190,14 @@ const main = async () => {
       "id",
     );
     const counts: { table: string; count: number }[] = [];
-    for (const statement of `${recordSql}\n${accessSql}`.split(";\n")) {
-      const match = /^DELETE FROM (\w+)(.*);?$/s.exec(
-        statement.trim().replace(/;$/, ""),
-      );
-      if (!match) throw new Error("Invalid teardown statement");
-      const rows = parseD1Results(
-        await runQuery(`SELECT COUNT(*) AS count FROM ${match[1]}${match[2]};`),
-      );
+    for (const { table, query } of buildTeardownCountQueries(
+      `${recordSql}\n${accessSql}`,
+    )) {
+      const rows = parseD1Results(await runQuery(query));
       const count = rows[0]?.count;
       if (rows.length !== 1 || typeof count !== "number")
         throw new Error("Invalid teardown count");
-      counts.push({ table: match[1] as string, count });
+      counts.push({ table, count });
     }
     console.log(
       JSON.stringify({ counts, attachmentKeys, documentIds }, null, 2),

@@ -11,6 +11,7 @@ import {
   buildAttachmentKeysQuery,
   buildDocumentIdsQuery,
   buildRecordTeardownSql,
+  buildTeardownCountQueries,
 } from "./buildTeardownSql.js";
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -934,6 +935,49 @@ describe("access teardown statements", () => {
     );
     expect(deleted).toEqual(counted);
     expect(deleted.at(-1)).toBe(2);
+    database.close();
+  });
+});
+
+describe("teardown dry-run counts", () => {
+  it("counts each table's distinct rows that the executed teardown removes", async () => {
+    const database = await createProvisionedDatabase(
+      "sample",
+      [],
+      "Example Organization",
+    );
+    database.exec(`
+      INSERT INTO user_account (id, tenant_id, email, name, password_hash, status) VALUES ('user-later', 'sample', 'later@example.test', 'Later User', 'later-hash', 'active');
+      INSERT INTO role (id, tenant_id, name, kind, permissions) VALUES ('role-later-used', 'sample', 'Later Used', 'custom', '[]'), ('role-later-unused', 'sample', 'Later Unused', 'custom', '[]'), ('role-later-only', 'sample', 'Later Only', 'custom', '[]');
+      INSERT INTO user_role (user_id, role_id) VALUES ('user-owner-sample', 'role-later-used'), ('user-later', 'role-member-sample'), ('user-later', 'role-later-only');
+      INSERT INTO organization (id, tenant_id, name) VALUES ('org-later', 'sample', 'Later Organization');
+      INSERT INTO user_organization (user_id, organization_id) VALUES ('user-owner-sample', 'org-later'), ('user-later', 'org-later'), ('user-superAdmin', 'org-later');
+      INSERT INTO user_viewable_organization (user_id, organization_id) VALUES ('user-owner-sample', 'org-later'), ('user-later', 'org-later');
+      INSERT INTO session (token_hash, user_id, tenant_id, expires_at) VALUES ('hash-owner', 'user-owner-sample', 'sample', '2099-01-01'), ('hash-later', 'user-later', 'sample', '2099-01-01');
+      INSERT INTO consultation (id, tenant_id, situation) VALUES ('consult-later', 'sample', 'meeting situation');
+      INSERT INTO consultation_attachment (id, tenant_id, consultation_id, judgment_case_id, kind, file_name, media_type, byte_size, storage_key) VALUES ('att-later', 'sample', 'consult-later', NULL, 'pdf', 'later.txt', 'text/plain', 4, 'attachments/later.txt');
+      INSERT INTO document (id, tenant_id, issue_number, title, url, page_count) VALUES ('doc-later', 'sample', NULL, 'Later document', NULL, NULL);
+    `);
+    const sql = `${buildRecordTeardownSql("sample", seedRecordIds("sample", [], "Example Organization"))}\n${buildAccessTeardownSql("sample")}`;
+    const counted = buildTeardownCountQueries(sql).map(({ table, query }) => ({
+      table,
+      count: (database.prepare(query).get() as { count: number }).count,
+    }));
+    const removed = new Map<string, number>();
+    for (const statement of sql
+      .split(";")
+      .map((value) => value.trim())
+      .filter(Boolean)) {
+      const table = /^DELETE FROM (\w+)/.exec(statement)?.[1] as string;
+      removed.set(
+        table,
+        (removed.get(table) ?? 0) +
+          Number(database.prepare(statement).run().changes),
+      );
+    }
+    expect(counted.map(({ table, count }) => ({ table, count }))).toEqual(
+      [...removed].map(([table, count]) => ({ table, count })),
+    );
     database.close();
   });
 });

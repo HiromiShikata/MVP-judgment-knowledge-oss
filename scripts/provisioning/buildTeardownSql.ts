@@ -69,3 +69,28 @@ export const buildAccessTeardownSql = (
     `DELETE FROM role WHERE id NOT IN (${roleIds}) AND (tenant_id=${tenant} OR tenant_id IS NULL) AND id NOT IN (SELECT role_id FROM user_role WHERE NOT (user_id IN (${scope}) AND user_id NOT IN (${userIds})));`,
   ].join("\n");
 };
+
+export const buildTeardownCountQueries = (
+  sql: string,
+): { table: string; query: string }[] => {
+  const conditionsByTable = new Map<string, string[]>();
+  for (const statement of sql
+    .split(";")
+    .map((value) => value.trim())
+    .filter(Boolean)) {
+    const match = /^DELETE FROM (\w+)(.*)$/s.exec(statement);
+    if (!match) throw new Error("Invalid teardown statement");
+    const table = match[1] as string;
+    const clause = (match[2] as string).trim();
+    const condition =
+      clause.length === 0 ? "1=1" : clause.replace(/^WHERE\s+/s, "");
+    conditionsByTable.set(table, [
+      ...(conditionsByTable.get(table) ?? []),
+      condition,
+    ]);
+  }
+  return [...conditionsByTable].map(([table, conditions]) => ({
+    table,
+    query: `SELECT COUNT(*) AS count FROM ${table} WHERE ${conditions.map((condition) => `(${condition})`).join(" OR ")};`,
+  }));
+};
