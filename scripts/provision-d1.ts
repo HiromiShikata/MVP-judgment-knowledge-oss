@@ -56,8 +56,6 @@ const required = (options: Map<string, string>, name: string) => {
   return value;
 };
 
-// Reads every required option and password before any database call, so a
-// missing value stops the run before Wrangler touches the database.
 export const parseProvisionArgs = (
   argv: string[],
   env: Record<string, string | undefined> = process.env,
