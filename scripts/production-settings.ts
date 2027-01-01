@@ -37,6 +37,8 @@ export const productionVarNames = [
   "TENANT_DATA_DELETION_ENABLED",
   "SES_ENDPOINT_URL",
   "CONSULTATION_MATCHER",
+  "AI_DAILY_CONSULTATION_LIMIT",
+  "AI_DAILY_EXTRACTION_LIMIT",
   ...paidSaasVarNames,
 ] as const;
 
@@ -68,6 +70,19 @@ export const productionSettingProblems = (env: ProductionEnv): string[] => {
   ].filter((name) => !isSet(env, name));
   if (missing.length > 0)
     return [`Missing production secret or variable: ${missing.join(", ")}`];
+  if (env.CONSULTATION_MATCHER === "workers-ai") {
+    for (const name of [
+      "AI_DAILY_CONSULTATION_LIMIT",
+      "AI_DAILY_EXTRACTION_LIMIT",
+    ]) {
+      const value = env[name];
+      if (
+        value !== undefined &&
+        (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))
+      )
+        return [`${name} must be a positive integer for workers-ai matcher`];
+    }
+  }
   if (!isPaidSaasEnabled(env)) return [];
   try {
     parsePaidSaasConfig(env);

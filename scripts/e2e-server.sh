@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mode="${1:-default}"
-persist_dir="$(mktemp -d)"
+remove_persist_dir=1
+if [[ -n "${E2E_PERSIST_DIR:-}" ]]; then
+  persist_dir="$E2E_PERSIST_DIR"
+  remove_persist_dir=0
+  mkdir -p "$persist_dir"
+else
+  persist_dir="$(mktemp -d)"
+fi
 mail_dir="${E2E_MAIL_DIR:-}"
 child_pids=()
-cleanup() { status=$?; trap - EXIT INT TERM; for pid in "${child_pids[@]}"; do kill "$pid" 2>/dev/null || true; done; for pid in "${child_pids[@]}"; do wait "$pid" 2>/dev/null || true; done; rm -rf "$persist_dir"; exit "$status"; }
+cleanup() { status=$?; trap - EXIT INT TERM; for pid in "${child_pids[@]}"; do kill "$pid" 2>/dev/null || true; done; for pid in "${child_pids[@]}"; do wait "$pid" 2>/dev/null || true; done; if [[ "$remove_persist_dir" == 1 ]]; then rm -rf "$persist_dir"; fi; exit "$status"; }
 trap cleanup EXIT INT TERM
 case "$mode" in
 default)
@@ -16,7 +23,7 @@ default)
   port="${E2E_PORT:-8799}"; args=(dev --local --persist-to "$persist_dir" --port "$port" --config wrangler.toml --script scripts/stubAnthropicWorker.ts)
   [[ -n "${GOOGLE_CLIENT_ID:-}" ]] && args+=(--var "GOOGLE_CLIENT_ID:${GOOGLE_CLIENT_ID}"); [[ -n "${GOOGLE_CLIENT_SECRET:-}" ]] && args+=(--var "GOOGLE_CLIENT_SECRET:${GOOGLE_CLIENT_SECRET}")
   args+=(--var "AI_DAILY_EXTRACTION_LIMIT:${AI_DAILY_EXTRACTION_LIMIT:-1000}"); wrangler "${args[@]}" & server_pid=$!; child_pids+=("$server_pid")
-  (until curl -fsS "http://127.0.0.1:${port}/login" >/dev/null 2>&1; do sleep 0.5; done; echo "e2e-server: /login answered $(( $(date +%s) - started )) s after start (port $port)") ) & child_pids+=("$!"); wait "$server_pid";;
+  (until curl -fsS "http://127.0.0.1:${port}/login" >/dev/null 2>&1; do sleep 0.5; done; echo "e2e-server: /login answered $(( $(date +%s) - started )) s after start (port $port)") & child_pids+=("$!"); wait "$server_pid";;
 paid-saas)
   export PERSIST_DIR="$persist_dir" SEED_SUPERADMIN_PASSWORD="${E2E_PASSWORD:-local-e2e-password}"; log_dir="test-results/server-logs"; mkdir -p "$log_dir"
   timestamped() { local log="$1"; while IFS= read -r line; do printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$line"; done | tee -a "$log"; }

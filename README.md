@@ -51,7 +51,6 @@ Deploy in this order. Publish the Worker only after the steps below are done.
 
 1. Confirm that `0005_ai_usage.sql` is already applied to the target D1.
 2. Apply the following three migrations to the target D1 in this order:
-
    - `0006_extraction_started_at.sql`: `document` テーブルに抽出開始時刻を追加します。
 
    - `0007_feature_flags.sql`: `feature_flag` テーブル（`name`、`enabled`）を作成します。`GET /api/session` は毎回このテーブルを読みます。
@@ -72,7 +71,6 @@ This repository has no automatic deployment workflow. Deploy only with the steps
 適用前のスキーマのままこのコードをデプロイすると、`GET /api/session` と文書の API が失敗します。
 
 ## E2E 検証
-
 
 E2E は一時 D1/R2 にシードを投入してから Wrangler を起動します。既定ポートが使用中の場合は `E2E_PORT` を変更してください。
 
@@ -181,13 +179,15 @@ E2E_PORT=8899 E2E_PASSWORD='12文字以上のローカル用パスワード' pnp
 
 ### デプロイだけが使う名前
 
-| 名前                        | 種別     | 用途                                                                                          |
-| --------------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| `PRODUCTION_D1_DATABASE_ID` | variable | 本番 D1 の ID                                                                                 |
-| `CONSULTATION_MATCHER`      | variable | 相談の照合に使う方式（`anthropic` で Anthropic を使う）。本番の Worker の var になる          |
-| `ANTHROPIC_API_KEY`         | secret   | `CONSULTATION_MATCHER` が `anthropic` のときの Anthropic の認証。鍵がなければデプロイは止まる |
-| `CLOUDFLARE_API_TOKEN`      | secret   | Wrangler の認証                                                                               |
-| `CLOUDFLARE_ACCOUNT_ID`     | secret   | Cloudflare のアカウント                                                                       |
+| 名前                          | 種別     | 用途                                                                                          |
+| ----------------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `PRODUCTION_D1_DATABASE_ID`   | variable | 本番 D1 の ID                                                                                 |
+| `CONSULTATION_MATCHER`        | variable | 相談の照合に使う方式（`anthropic` で Anthropic を使う）。本番の Worker の var になる          |
+| `AI_DAILY_CONSULTATION_LIMIT` | variable | Workers AI の相談の UTC 日単位の上限。未設定は 100、設定時は正の整数                          |
+| `AI_DAILY_EXTRACTION_LIMIT`   | variable | Workers AI の文書抽出の UTC 日単位の上限。未設定は 20、設定時は正の整数                       |
+| `ANTHROPIC_API_KEY`           | secret   | `CONSULTATION_MATCHER` が `anthropic` のときの Anthropic の認証。鍵がなければデプロイは止まる |
+| `CLOUDFLARE_API_TOKEN`        | secret   | Wrangler の認証                                                                               |
+| `CLOUDFLARE_ACCOUNT_ID`       | secret   | Cloudflare のアカウント                                                                       |
 
 ## プラン定義の形式
 

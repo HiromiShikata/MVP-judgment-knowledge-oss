@@ -17,6 +17,7 @@ import {
 } from "../../../domain/usecase/sessionAuth.js";
 import { sessionGet } from "../../../domain/usecase/sessionGet.js";
 import { tenantUsageRun } from "../../../domain/usecase/usage/tenantUsageRun.js";
+import { UsageLimitError } from "../../../domain/usecase/usage/UsageLimitError.js";
 import { AiDailyLimitExceededError } from "../../external/AiDailyLimitExceededError.js";
 import { errorName } from "../../external/WorkersAiDocumentExtractionAdapter.js";
 import { accountSecurityRoutes } from "./accountSecurityRoutes.js";
@@ -281,7 +282,7 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     d as AppDependencies & { featureFlagRepository?: FeatureFlagRepository }
   ).featureFlagRepository;
   const documentExtractionEnabled = async () =>
-    (await flags?.isEnabled("document_extraction")) ?? true;
+    (await flags?.isEnabled("document_extraction")) ?? false;
   app.get("/api/session", async (c) => {
     try {
       const session = await sessionGet(d, token(c));
@@ -1125,15 +1126,28 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     if (check.response) return check.response;
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const result = await documentExtractionStart(d, {
-      tenantId: currentTenant.id,
-      documentId: c.req.param("id"),
-      requester: check.current,
-      isDailyLimitExceeded: (error) =>
-        error instanceof AiDailyLimitExceededError,
-      reportFailure: (error) =>
-        console.error("Document extraction failed:", errorName(error)),
-    });
+    let result: Awaited<ReturnType<typeof documentExtractionStart>>;
+    try {
+      result = await tenantUsageRun(
+        d,
+        currentTenant.id,
+        "documentExtraction",
+        () =>
+          documentExtractionStart(d, {
+            tenantId: currentTenant.id,
+            documentId: c.req.param("id"),
+            requester: check.current,
+            isDailyLimitExceeded: (error) =>
+              error instanceof AiDailyLimitExceededError,
+            reportFailure: (error) =>
+              console.error("Document extraction failed:", errorName(error)),
+          }),
+        (value) => value.kind === "extracted",
+      );
+    } catch (error) {
+      if (error instanceof UsageLimitError) return responseError(c, error);
+      throw error;
+    }
     switch (result.kind) {
       case "notFound":
         return json(c, { error: "Not found" }, 404);

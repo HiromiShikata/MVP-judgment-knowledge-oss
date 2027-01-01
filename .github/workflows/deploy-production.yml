@@ -28,6 +28,8 @@ jobs:
       TENANT_DATA_DELETION_ENABLED: ${{ vars.TENANT_DATA_DELETION_ENABLED }}
       SES_ENDPOINT_URL: ${{ vars.SES_ENDPOINT_URL }}
       CONSULTATION_MATCHER: ${{ vars.CONSULTATION_MATCHER }}
+      AI_DAILY_CONSULTATION_LIMIT: ${{ vars.AI_DAILY_CONSULTATION_LIMIT }}
+      AI_DAILY_EXTRACTION_LIMIT: ${{ vars.AI_DAILY_EXTRACTION_LIMIT }}
       APP_BASE_URL: ${{ vars.APP_BASE_URL }}
       ERROR_NOTIFICATION_TO: ${{ vars.ERROR_NOTIFICATION_TO }}
       CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
@@ -63,4 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: deploy the production target named by the input
-        run: scripts/deploy-production.sh "$TARGET"
+        run: |
+          [ -n "$AI_DAILY_CONSULTATION_LIMIT" ] || unset AI_DAILY_CONSULTATION_LIMIT
+          [ -n "$AI_DAILY_EXTRACTION_LIMIT" ] || unset AI_DAILY_EXTRACTION_LIMIT
+          scripts/deploy-production.sh "$TARGET"

@@ -9,12 +9,12 @@ process.env.AI_DAILY_EXTRACTION_LIMIT ??= "1000";
 const port = Number(process.env.E2E_PORT ?? "8799");
 const paidPort = Number(process.env.E2E_PAID_PORT ?? "8800");
 const password = process.env.E2E_PASSWORD ?? "local-e2e-password";
-const flagOffPort = Number(process.env.E2E_FLAG_OFF_PORT ?? String(port + 1));
+const flagOffPort = Number(process.env.E2E_FLAG_OFF_PORT ?? String(port + 2));
 const flagOffPersistDir =
   process.env.E2E_FLAG_OFF_PERSIST_DIR ??
   mkdtempSync(join(tmpdir(), "document-e2e-off-"));
 process.env.E2E_FLAG_OFF_PERSIST_DIR = flagOffPersistDir;
-const limitPort = Number(process.env.E2E_LIMIT_PORT ?? String(port + 2));
+const limitPort = Number(process.env.E2E_LIMIT_PORT ?? String(port + 3));
 const limitPersistDir = mkdtempSync(join(tmpdir(), "document-e2e-limit-"));
 process.env.E2E_LIMIT_BASE_URL = `http://127.0.0.1:${limitPort}`;
 const selectedProjects = process.argv
@@ -28,6 +28,8 @@ const mvpServer = {
   command: "pnpm run e2e:server",
   url: `http://127.0.0.1:${port}/login`,
   reuseExistingServer: false,
+  stdout: "pipe" as const,
+  stderr: "pipe" as const,
   env: {
     E2E_PORT: String(port),
     E2E_PERSIST_DIR: persistDir,
@@ -89,23 +91,26 @@ export default defineConfig({
   retries: 0,
   fullyParallel: true,
   webServer: [
-    ...(runsProject("mvp") ? [mvpServer] : []),
+    ...(runsProject("mvp") || runsProject("flag-on") ? [mvpServer] : []),
     ...(runsProject("paid-saas") ? [paidServer] : []),
-    ...(process.env.E2E_FLAG_OFF_SERVER === "1"
+    ...(runsProject("flag-off") || process.env.E2E_FLAG_OFF_SERVER === "1"
       ? [flagOffServer, limitServer]
       : []),
   ],
   projects: [
     {
       name: "mvp",
-      testIgnore: /paid-saas.*\.spec\.ts$/,
+      testIgnore: [/paid-saas.*\.spec\.ts$/, "**/flag-off.spec.ts"],
       use: {
         ...devices["Desktop Chrome"],
         browserName: "chromium",
         baseURL: `http://127.0.0.1:${port}`,
       },
     },
-    { name: "flag-on", testIgnore: "**/flag-off.spec.ts" },
+    {
+      name: "flag-on",
+      testIgnore: ["**/flag-off.spec.ts", /paid-saas.*\.spec\.ts$/],
+    },
     {
       name: "flag-off",
       testMatch: "**/flag-off.spec.ts",

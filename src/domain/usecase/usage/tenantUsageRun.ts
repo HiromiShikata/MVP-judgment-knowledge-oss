@@ -8,6 +8,7 @@ export const tenantUsageRun = async <T>(
   tenantId: string,
   kind: TenantUsageKind,
   call: () => Promise<T>,
+  succeeded: (result: T) => boolean = () => true,
 ): Promise<T> => {
   const contract = await tenantContractLimitFind(dependencies, tenantId);
   if (contract === null) return call();
@@ -23,8 +24,9 @@ export const tenantUsageRun = async <T>(
     limit,
   });
   if (!reserved) throw new UsageLimitError(kind, limit, contract.periodEnd);
+  let result: T;
   try {
-    return await call();
+    result = await call();
   } catch (error) {
     try {
       await dependencies.tenantUsageRepository.decrement({
@@ -37,4 +39,11 @@ export const tenantUsageRun = async <T>(
     }
     throw error;
   }
+  if (!succeeded(result))
+    await dependencies.tenantUsageRepository.decrement({
+      tenantId,
+      periodStart,
+      kind,
+    });
+  return result;
 };

@@ -39,10 +39,15 @@ export const renderProductionWranglerToml = (
     `database_id = ${JSON.stringify(env.PRODUCTION_D1_DATABASE_ID)}`,
   );
   const route = customDomainRoute(env.APP_BASE_URL ?? "");
+  const ai =
+    env.CONSULTATION_MATCHER === "workers-ai" ? '\n[ai]\nbinding = "AI"\n' : "";
   const vars = productionVarNames
-    .map((name) => `${name} = ${JSON.stringify(env[name] ?? "")}`)
+    .map(
+      (name) =>
+        `${name} = ${JSON.stringify(env[name] ?? (name === "AI_DAILY_CONSULTATION_LIMIT" ? "100" : name === "AI_DAILY_EXTRACTION_LIMIT" ? "20" : ""))}`,
+    )
     .join("\n");
-  return `${bindings}\n${route}[vars]\n${vars}\n`;
+  return `${bindings}\n${ai}${route}[vars]\n${vars}\n`;
 };
 
 if (

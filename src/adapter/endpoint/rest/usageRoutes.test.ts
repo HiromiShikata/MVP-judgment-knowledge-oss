@@ -7,8 +7,10 @@ import type {
   DocumentExtractionPort,
 } from "../../../domain/usecase/adapter-interface/ports.js";
 import { bootstrapTenant } from "../../../domain/usecase/bootstrapTenant.js";
+import { AiDailyLimitExceededError } from "../../external/AiDailyLimitExceededError.js";
 import { createInMemoryDependencies } from "../../repository/createInMemoryDependencies.js";
 import { InMemoryClock } from "../../repository/InMemoryClock.js";
+import { InMemoryFeatureFlagRepository } from "../../repository/InMemoryFeatureFlagRepository.js";
 import { InMemoryMailSender } from "../../repository/InMemoryMailSender.js";
 import { createApp } from "./createApp.js";
 import { call, loginAs } from "./testSupport/apiFixture.js";
@@ -118,12 +120,28 @@ const setUp = async (
     documentExtraction: options.documentExtraction ?? extractionStub,
   });
   await bootstrapOwner(dependencies, "tenant-a", ownerEmail);
+  await dependencies.organizationRepository.saveOrganization({
+    id: "org-owner",
+    tenantId: "tenant-a",
+    name: "組織",
+  });
+  const owner = await dependencies.userRepository.findUserByEmail(ownerEmail);
+  if (!owner) throw new Error("Owner not found");
+  owner.organizationIds = ["org-owner"];
+  owner.viewableOrganizationIds = ["org-owner"];
+  await dependencies.userRepository.updateUser(owner);
   if (options.subscribed ?? true) {
     await dependencies.tenantSubscriptionRepository.saveTenantSubscription(
       subscriptionFor("tenant-a", periodStart, periodEnd),
     );
   }
-  const app = createApp(dependencies);
+  const app = createApp(
+    Object.assign(dependencies, {
+      featureFlagRepository: new InMemoryFeatureFlagRepository(
+        new Map([["document_extraction", true]]),
+      ),
+    }),
+  );
   const cookie = await loginAs(app, ownerEmail, ownerPassword);
   return { app, cookie, dependencies, clock };
 };
@@ -276,6 +294,45 @@ describe("consultation limit", () => {
 });
 
 describe("document extraction limit", () => {
+  it.each(["success", "failure", "duplicate", "daily-limit"] as const)(
+    "records usage only for a successful extraction: %s",
+    async (outcome) => {
+      const { app, cookie, dependencies } = await setUp({
+        documentExtraction: {
+          async extractJudgmentCases() {
+            if (outcome === "failure") throw new Error("unavailable");
+            if (outcome === "daily-limit")
+              throw new AiDailyLimitExceededError(
+                new Date("2026-12-29T00:00:00Z"),
+              );
+            return [];
+          },
+        },
+      });
+      const id = await registerDocument(app, cookie, "使用量検証");
+      if (outcome === "duplicate")
+        await dependencies.documentRepository.startDocumentExtraction(
+          "tenant-a",
+          id,
+          new Date(),
+          false,
+        );
+      const response = await extract(app, cookie, id);
+      expect(response.status).toBe(
+        { success: 200, failure: 502, duplicate: 409, "daily-limit": 429 }[
+          outcome
+        ],
+      );
+      const usage =
+        await dependencies.tenantUsageRepository.findTenantUsagePeriod(
+          "tenant-a",
+          periodStart,
+        );
+      expect(usage?.documentExtractionCount).toBe(
+        outcome === "success" ? 1 : 0,
+      );
+    },
+  );
   it("stops exactly at the limit for the period", async () => {
     const { app, cookie } = await setUp();
     const first = await registerDocument(app, cookie, "資料一");

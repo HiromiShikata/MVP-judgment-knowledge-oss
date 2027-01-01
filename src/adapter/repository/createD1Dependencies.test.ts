@@ -4,6 +4,7 @@ import {
   createD1Dependencies,
   defaultAiDailyConsultationLimit,
   defaultAiDailyExtractionLimit,
+  parseAiDailyLimit,
   type WorkerEnv,
 } from "./createD1Dependencies.js";
 
@@ -56,14 +57,23 @@ describe("createD1Dependencies", () => {
     };
     expect(createD1Dependencies(baseEnv).consultationMatching).toBeTruthy();
     expect(() => createD1Dependencies({ ...baseEnv, AI: undefined })).toThrow(
-      "AI binding",
+      "AI binding is required for workers-ai consultation matcher",
     );
 
     for (const variable of [
       "AI_DAILY_CONSULTATION_LIMIT",
       "AI_DAILY_EXTRACTION_LIMIT",
     ] as const) {
-      for (const value of ["0", "abc", "-1", "1.5"]) {
+      expect(parseAiDailyLimit(variable, undefined, 20)).toBe(20);
+      expect(parseAiDailyLimit(variable, "7", 20)).toBe(7);
+      for (const value of [
+        "",
+        "0",
+        "abc",
+        "-1",
+        "1.5",
+        "999999999999999999999999",
+      ]) {
         expect(() =>
           createD1Dependencies({ ...baseEnv, [variable]: value }),
         ).toThrow(variable);

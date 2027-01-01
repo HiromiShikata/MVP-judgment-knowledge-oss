@@ -90,6 +90,7 @@ import {
 import {
   type ApiFailure,
   apiFailureMessage,
+  readApiFailure,
 } from "./adapter/repository/apiFailure";
 import { submitConsultation } from "./adapter/repository/consultations";
 import {
@@ -123,6 +124,7 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
     initialApiResultState(fallback, path !== null),
   );
   const sequence = useRef(0);
+  const failureStatus = useRef(0);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     if (path === null) {
@@ -131,6 +133,7 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
     }
     sequence.current += 1;
     const current = sequence.current;
+    let responseFailureStatus = 0;
     dispatch({ type: "requested", path, sequence: current });
     fetch(path)
       .then(async (response) => {
@@ -138,14 +141,20 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
           dispatch({ type: "abandoned", path, sequence: current });
           return;
         }
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        } & T;
-        if (!response.ok)
-          throw new Error(body.error ?? "読み込みに失敗しました");
+        if (!response.ok) {
+          const failure = await readApiFailure(
+            response,
+            "読み込みに失敗しました",
+          );
+          responseFailureStatus = failure.status;
+          throw new Error(failure.message);
+        }
+        const body = (await response.json()) as T;
         dispatch({ type: "succeeded", path, sequence: current, data: body });
       })
       .catch((reason: unknown) => {
+        if (current === sequence.current)
+          failureStatus.current = responseFailureStatus;
         dispatch({
           type: "failed",
           path,
@@ -158,7 +167,9 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
   return {
     data: state.data,
     loading: state.loading,
-    error: state.error ? { status: 0, message: state.error } : null,
+    error: state.error
+      ? { status: failureStatus.current, message: state.error }
+      : null,
     reload: () => setVersion((value) => value + 1),
   };
 }
@@ -1698,7 +1709,9 @@ export function JudgmentCaseDetailPage() {
               <>
                 {item.citation && (
                   <>
-                    <span className="badge">{item.citation.documentTitle}</span>
+                    <span className="badge document-title-badge">
+                      {item.citation.documentTitle}
+                    </span>
                     <blockquote className="quote">
                       {item.citation.quote}
                     </blockquote>

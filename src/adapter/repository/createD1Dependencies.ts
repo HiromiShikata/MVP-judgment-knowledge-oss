@@ -72,8 +72,8 @@ export const parseAiDailyLimit = (
   value: string | undefined,
   defaultLimit: number,
 ): number => {
-  if (value === undefined || value === "") return defaultLimit;
-  if (!/^[1-9][0-9]*$/.test(value))
+  if (value === undefined) return defaultLimit;
+  if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))
     throw new Error(
       `${name} must be a positive integer for workers-ai matcher`,
     );
@@ -228,28 +228,30 @@ export const createD1Dependencies = (
       throw new Error(
         "AI binding is required for workers-ai consultation matcher",
       );
+    const consultationLimit = parseAiDailyLimit(
+      "AI_DAILY_CONSULTATION_LIMIT",
+      env.AI_DAILY_CONSULTATION_LIMIT,
+      defaultAiDailyConsultationLimit,
+    );
+    const extractionLimit = parseAiDailyLimit(
+      "AI_DAILY_EXTRACTION_LIMIT",
+      env.AI_DAILY_EXTRACTION_LIMIT,
+      defaultAiDailyExtractionLimit,
+    );
     const usageRepository = new D1AiUsageRepository(env.DB);
     if (!hasConsultationMatching)
       dependencies.consultationMatching =
         new WorkersAiConsultationMatchingAdapter({
           ai: env.AI,
           usageRepository,
-          dailyLimit: parseAiDailyLimit(
-            "AI_DAILY_CONSULTATION_LIMIT",
-            env.AI_DAILY_CONSULTATION_LIMIT,
-            defaultAiDailyConsultationLimit,
-          ),
+          dailyLimit: consultationLimit,
           now: () => new Date(),
         });
     if (!hasDocumentExtraction)
       dependencies.documentExtraction = new WorkersAiDocumentExtractionAdapter({
         ai: env.AI,
         usageRepository,
-        dailyLimit: parseAiDailyLimit(
-          "AI_DAILY_EXTRACTION_LIMIT",
-          env.AI_DAILY_EXTRACTION_LIMIT,
-          defaultAiDailyExtractionLimit,
-        ),
+        dailyLimit: extractionLimit,
         now: () => new Date(),
       });
   }

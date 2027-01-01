@@ -127,7 +127,9 @@ jobs:
           test -n "$files" || { echo "no e2e spec files found for group: $GROUP" >&2; exit 1; }
           selected=$(bash scripts/ci-affected-tests.sh e2e $files)
           mkdir -p e2e-output
-          if [ -n "$selected" ]; then pnpm exec playwright test $selected | tee e2e-output/playwright-output.log; else echo "no affected e2e specs for group: $GROUP"; fi
+          project=mvp
+          if [ "$GROUP" = flag-off ]; then project=flag-off; fi
+          if [ -n "$selected" ]; then pnpm exec playwright test --project="$project" $selected | tee e2e-output/playwright-output.log; else echo "no affected e2e specs for group: $GROUP"; fi
       - name: upload e2e failure artifacts
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
