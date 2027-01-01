@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,7 +20,7 @@ type TestRepository = {
 
 let baseRepository: TestRepository | undefined;
 
-beforeAll(() => {
+function createBaseRepository(): TestRepository {
   const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-base-"));
   execFileSync("git", ["init", "--quiet", "-b", "main"], { cwd: path });
   execFileSync("git", ["config", "user.name", "Test Author"], {
@@ -31,7 +38,11 @@ beforeAll(() => {
     cwd: path,
     encoding: "utf8",
   }).trim();
-  baseRepository = { path, baseRef };
+  return { path, baseRef };
+}
+
+beforeAll(() => {
+  baseRepository = createBaseRepository();
 });
 
 afterAll(() => {
@@ -154,6 +165,70 @@ describe("ci-affected-tests.sh", () => {
       expect(result.status).not.toBe(0);
     } finally {
       rmSync(repository.path, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("ci-affected-tests.sh run under a GIT_DIR from a git hook", () => {
+  it("leaves the repository named by GIT_DIR unchanged", () => {
+    const disposablePath = mkdtempSync(join(tmpdir(), "ci-affected-tests-hook-"));
+    const gitDirectory = join(disposablePath, ".git");
+    const headOf = (cwd: string) =>
+      execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd,
+        encoding: "utf8",
+      }).trim();
+    const previousGitDir = process.env.GIT_DIR;
+    try {
+      execFileSync("git", ["init", "--quiet", "-b", "main"], {
+        cwd: disposablePath,
+      });
+      execFileSync("git", ["config", "user.name", "Disposable Owner"], {
+        cwd: disposablePath,
+      });
+      execFileSync("git", ["config", "user.email", "owner@example.test"], {
+        cwd: disposablePath,
+      });
+      writeFileSync(join(disposablePath, "owned.txt"), "owned\n");
+      execFileSync("git", ["add", "owned.txt"], { cwd: disposablePath });
+      execFileSync("git", ["commit", "--quiet", "-m", "owned"], {
+        cwd: disposablePath,
+      });
+      const configBefore = readFileSync(join(gitDirectory, "config"), "utf8");
+      const headBefore = headOf(disposablePath);
+
+      process.env.GIT_DIR = gitDirectory;
+      let result: ReturnType<typeof runScript> | undefined;
+      try {
+        const base = createBaseRepository();
+        const repository = createRepository(["src/feature.ts"]);
+        try {
+          result = runScript(repository, "unit");
+        } finally {
+          rmSync(repository.path, { recursive: true, force: true });
+          rmSync(base.path, { recursive: true, force: true });
+        }
+      } finally {
+        if (previousGitDir === undefined) {
+          delete process.env.GIT_DIR;
+        } else {
+          process.env.GIT_DIR = previousGitDir;
+        }
+      }
+
+      expect(readFileSync(join(gitDirectory, "config"), "utf8")).toBe(
+        configBefore,
+      );
+      expect(headOf(disposablePath)).toBe(headBefore);
+      expect(result?.status).toBe(0);
+      expect(result?.stdout).toBe("affected\n");
+    } finally {
+      if (previousGitDir === undefined) {
+        delete process.env.GIT_DIR;
+      } else {
+        process.env.GIT_DIR = previousGitDir;
+      }
+      rmSync(disposablePath, { recursive: true, force: true });
     }
   });
 });
