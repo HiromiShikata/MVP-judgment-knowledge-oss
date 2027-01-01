@@ -3,8 +3,6 @@ import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 
-// Sign-in options that sit above the password form. The divider is shown only
-// when one of them is rendered above it.
 export function LoginAlternatives({
   googleLogin,
   paidFeaturesOn,
@@ -37,7 +35,6 @@ export function LoginAlternatives({
   );
 }
 
-// The password reset link needs the e-mail settings of the paid features.
 export function LoginLinks({ paidFeaturesOn }: { paidFeaturesOn: boolean }) {
   return (
     <nav className="login-links">

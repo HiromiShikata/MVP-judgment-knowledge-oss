@@ -125,8 +125,6 @@ export function Header({
 }) {
   const configuredProductName = useProductName();
   const paidSaasEnabled = usePaidSaasEnabled();
-  // The configured product name is shown in the brand only with the paid features on;
-  // otherwise the brand keeps the name the mvp has always shown.
   const brandName =
     paidSaasEnabled === true && configuredProductName !== ""
       ? configuredProductName

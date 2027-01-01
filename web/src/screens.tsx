@@ -281,8 +281,6 @@ export function LoginPage({
 } = {}) {
   const navigate = useNavigate();
   const { offering } = useSignupOffering();
-  // The plans endpoint answers only when the paid features are on, so it is the
-  // pre-login signal for the SSO form and the password reset link.
   const paidFeaturesOn = offering !== null;
   const googleError =
     new URLSearchParams(window.location.search).get("error") === "google";

@@ -298,10 +298,6 @@ const challengeIssued = (response: Response): boolean =>
 describe("OpenID Connect sign-in", () => {
   let provider: Provider;
   let sharedFixture: ReturnType<typeof createFixture> | undefined;
-  // Bootstrapping two tenants is the expensive part of a fixture. The tests
-  // that use this helper only need a registered member, a tenant and a fresh
-  // login attempt each, and they all share the same fixed clock, so they reuse
-  // one fixture per file instead of bootstrapping it again for every test.
   const sharedFixtureOnce = () =>
     (sharedFixture ??= createFixture(
       new TestClock(new Date("2026-03-01T00:00:00.000Z")),

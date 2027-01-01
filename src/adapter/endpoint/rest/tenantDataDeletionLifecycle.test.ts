@@ -125,7 +125,6 @@ describe("a cancelled company's data over the D1 and R2 adapters", () => {
   let clock: SettableClock;
   let ownerA: string;
   let ownerB: string;
-  // Answers the company gives on day 0, recorded while the days run so that each stage can check them.
   const observed: {
     dayZeroStatus?: number;
     exportStatus?: number;

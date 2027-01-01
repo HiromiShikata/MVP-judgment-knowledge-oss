@@ -40,8 +40,6 @@ const png = (width = 1, body = new Uint8Array([0])) => {
 const csv = new TextEncoder().encode("time,value\n1,2\n");
 
 const validCsvOfSize = (size: number) => {
-  // Every row carries a numeric value in the first column; the padding sits in
-  // a text column so that no value is long enough to overflow to Infinity.
   const header = "value,note\n";
   const firstRows = "1,a\n2,b\n";
   const remaining =
@@ -108,8 +106,6 @@ const createAttachmentConsultation = async () => {
 };
 
 describe("consultation attachment REST API", () => {
-  // The consultation with one image and one CSV is read-only in the download
-  // test, so it is created once for the file instead of once per test.
   let sharedAttachmentConsultation:
     | ReturnType<typeof createAttachmentConsultation>
     | undefined;
