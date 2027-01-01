@@ -32,6 +32,10 @@ const signingKeys = async () => {
   return { publicJwk, privateKey };
 };
 
+const sharedSigningKeys = signingKeys();
+
+const unpublishedSigningKeyPair = generateKeyPair("RS256");
+
 const signIdToken = (
   privateKey: CryptoKey,
   overrides: {
@@ -218,7 +222,7 @@ describe("OidcAdapter authorization URL", () => {
 
 describe("OidcAdapter code exchange", () => {
   it("returns the verified e-mail, its verification flag and the nonce", async () => {
-    const { publicJwk, privateKey } = await signingKeys();
+    const { publicJwk, privateKey } = await sharedSigningKeys;
     const idToken = await signIdToken(privateKey);
     const { fetchImpl } = recordingFetch((url) => {
       if (url === `${ISSUER}/token`) return jsonResponse({ id_token: idToken });
@@ -254,7 +258,7 @@ describe("OidcAdapter code exchange", () => {
     {
       name: "a token signed by an unpublished key",
       token: async () => {
-        const { privateKey } = await generateKeyPair("RS256");
+        const { privateKey } = await unpublishedSigningKeyPair;
         return signIdToken(privateKey);
       },
     },
@@ -273,7 +277,7 @@ describe("OidcAdapter code exchange", () => {
           .sign(new TextEncoder().encode("0123456789abcdef0123456789abcdef")),
     },
   ])("refuses an ID token with $name", async ({ token }) => {
-    const { publicJwk, privateKey } = await signingKeys();
+    const { publicJwk, privateKey } = await sharedSigningKeys;
     const symmetric: JWK = {
       kty: "oct",
       kid: "key-1",
@@ -305,7 +309,7 @@ describe("OidcAdapter code exchange", () => {
 
   it("sends the client secret and PKCE verifier only in the token request body", async () => {
     const bodies: string[] = [];
-    const { publicJwk, privateKey } = await signingKeys();
+    const { publicJwk, privateKey } = await sharedSigningKeys;
     const idToken = await signIdToken(privateKey);
     const fetchImpl: OidcFetch = async (input, init) => {
       if (input === `${ISSUER}/token`) {

@@ -78,9 +78,14 @@ type TokenOverrides = {
 const sha256Base64Url = (value: string): string =>
   createHash("sha256").update(value).digest("base64url");
 
+const fakeProviderKeyPairs = Promise.all([
+  generateKeyPair("RS256"),
+  generateKeyPair("RS256"),
+]);
+
 const createFakeProvider = async () => {
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  const { privateKey: unpublishedKey } = await generateKeyPair("RS256");
+  const [{ publicKey, privateKey }, { privateKey: unpublishedKey }] =
+    await fakeProviderKeyPairs;
   const publicJwk = {
     ...(await exportJWK(publicKey)),
     kid: "test-key",
