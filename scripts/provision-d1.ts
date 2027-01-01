@@ -56,19 +56,14 @@ const required = (options: Map<string, string>, name: string) => {
   return value;
 };
 
-export const parseProvisionArgs = (argv: string[]) => {
+// Reads every required option and password before any database call, so a
+// missing value stops the run before Wrangler touches the database.
+export const parseProvisionArgs = (
+  argv: string[],
+  env: Record<string, string | undefined> = process.env,
+) => {
   const { options, dryRun } = readOptions(argv);
   const tenantId = required(options, "--tenant-id");
-  return { options, dryRun, tenantId };
-};
-
-const runWrangler = async (args: string[]) =>
-  (await executeFile("wrangler", args, { maxBuffer: 10 * 1024 * 1024 })).stdout;
-
-const main = async () => {
-  const { options, dryRun, tenantId } = parseProvisionArgs(
-    process.argv.slice(2),
-  );
   const target = required(options, "--target") as Target;
   if (target !== "local" && target !== "remote")
     throw new Error("target must be local or remote");
@@ -77,16 +72,65 @@ const main = async () => {
   const persistTo = options.get("--persist-to");
   if (target === "remote" && persistTo)
     throw new Error("--persist-to is local only");
+  const tenantName = required(options, "--tenant-name");
+  const superAdmin = {
+    email: required(options, "--super-admin-email"),
+    name: required(options, "--super-admin-name"),
+  };
+  const owner = {
+    email: required(options, "--owner-email"),
+    name: required(options, "--owner-name"),
+  };
+  const member = {
+    email: required(options, "--member-email"),
+    name: required(options, "--member-name"),
+  };
+  const organizationName = options.get("--organization-name");
   const passwords = {
-    superAdmin: process.env.PROVISION_SUPER_ADMIN_PASSWORD ?? "",
-    owner: process.env.PROVISION_OWNER_PASSWORD ?? "",
-    member: process.env.PROVISION_MEMBER_PASSWORD ?? "",
+    superAdmin: env.PROVISION_SUPER_ADMIN_PASSWORD ?? "",
+    owner: env.PROVISION_OWNER_PASSWORD ?? "",
+    member: env.PROVISION_MEMBER_PASSWORD ?? "",
   };
   if (
     !dryRun &&
     Object.values(passwords).some((password) => password.length < 12)
   )
     throw new Error("all provision passwords must be at least 12 characters");
+  return {
+    options,
+    dryRun,
+    tenantId,
+    target,
+    config,
+    database,
+    persistTo,
+    tenantName,
+    superAdmin: { ...superAdmin, password: passwords.superAdmin },
+    owner: { ...owner, password: passwords.owner },
+    member: { ...member, password: passwords.member },
+    organizationName,
+    passwords,
+  };
+};
+
+const runWrangler = async (args: string[]) =>
+  (await executeFile("wrangler", args, { maxBuffer: 10 * 1024 * 1024 })).stdout;
+
+const main = async () => {
+  const {
+    dryRun,
+    tenantId,
+    target,
+    config,
+    database,
+    persistTo,
+    tenantName,
+    superAdmin,
+    owner,
+    member,
+    organizationName,
+    passwords,
+  } = parseProvisionArgs(process.argv.slice(2));
   const migrationArgs = buildWranglerArgs({
     operation: "migrations",
     target,
@@ -148,23 +192,11 @@ const main = async () => {
   const sql = await buildProvisionSql(
     {
       tenantId,
-      tenantName: required(options, "--tenant-name"),
-      superAdmin: {
-        email: required(options, "--super-admin-email"),
-        name: required(options, "--super-admin-name"),
-        password: passwords.superAdmin,
-      },
-      owner: {
-        email: required(options, "--owner-email"),
-        name: required(options, "--owner-name"),
-        password: passwords.owner,
-      },
-      member: {
-        email: required(options, "--member-email"),
-        name: required(options, "--member-name"),
-        password: passwords.member,
-      },
-      organizationName: options.get("--organization-name"),
+      tenantName,
+      superAdmin,
+      owner,
+      member,
+      organizationName,
     },
     seed,
   );
