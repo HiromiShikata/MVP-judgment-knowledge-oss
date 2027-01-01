@@ -38,7 +38,10 @@ test("g: the Owner builds a role and a user, and the user sees only what the rol
   await payForPlan(page, shot);
 
   await createRole(page, "閲覧だけの担当");
-  await page.getByRole("link", { name: "閲覧だけの担当" }).click();
+  await page
+    .getByRole("row", { name: "閲覧だけの担当" })
+    .getByRole("link", { name: "編集" })
+    .click();
   await page.getByRole("checkbox", { name: "判断の事例の閲覧" }).check();
   await page.getByRole("checkbox", { name: "判断軸の閲覧" }).check();
   await capture(page, "g-role-permissions-selected");
