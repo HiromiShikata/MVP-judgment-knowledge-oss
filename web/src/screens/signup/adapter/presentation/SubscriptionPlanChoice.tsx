@@ -2,6 +2,7 @@ import { Button, Card } from "../../../../adapter/presentation/ui";
 import type { SignupPlan } from "../../domain/signupTypes";
 
 const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`;
+const count = (amount: number) => amount.toLocaleString("ja-JP");
 
 export function SubscriptionPlanChoice({
   plans,
@@ -12,7 +13,7 @@ export function SubscriptionPlanChoice({
 }) {
   return (
     <section className="plan-choice">
-      <h1>プランを選ぶ</h1>
+      <h1 className="page-title">プランを選ぶ</h1>
       <ul className="plan-list">
         {plans.map((plan) => (
           <li key={plan.code}>
@@ -25,11 +26,11 @@ export function SubscriptionPlanChoice({
                 <dt>税抜</dt>
                 <dd>{yen(plan.priceTaxExcludedYen)}</dd>
                 <dt>利用者数</dt>
-                <dd>{plan.userLimit} 人</dd>
+                <dd>{count(plan.userLimit)} 人</dd>
                 <dt>AI への相談（1 か月）</dt>
-                <dd>{plan.consultationLimitPerPeriod} 回</dd>
+                <dd>{count(plan.consultationLimitPerPeriod)} 回</dd>
                 <dt>資料の取り込み（1 か月）</dt>
-                <dd>{plan.documentExtractionLimitPerPeriod} 回</dd>
+                <dd>{count(plan.documentExtractionLimitPerPeriod)} 回</dd>
               </dl>
               <Button
                 type="button"

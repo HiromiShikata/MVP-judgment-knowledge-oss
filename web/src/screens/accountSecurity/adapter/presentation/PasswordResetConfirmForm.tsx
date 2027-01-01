@@ -19,7 +19,7 @@ export function PasswordResetConfirmForm({
       </Card>
     );
   return (
-    <Card className="login-card">
+    <Card className="login-card stacked-form">
       <h1>新しいパスワードの設定</h1>
       {state === "invalid" && (
         <p role="alert" className="alert">

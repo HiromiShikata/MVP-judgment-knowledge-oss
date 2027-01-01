@@ -62,6 +62,7 @@ import {
   ConsultSubmitButton,
   consultationFailureMessage,
 } from "./adapter/presentation/consultSubmit";
+import { deciderLabel } from "./adapter/presentation/deciderLabel";
 import { FormResultNotice } from "./adapter/presentation/FormResultNotice";
 import { Page } from "./adapter/presentation/layout";
 import { usePaidSaasEnabled } from "./adapter/presentation/productName";
@@ -1645,7 +1646,7 @@ export function JudgmentCaseDetailPage() {
               )}
               {item.deciders.length > 0 && (
                 <>
-                  <dt>組織</dt>
+                  <dt>{deciderLabel(item.deciders)}</dt>
                   <dd>
                     {item.deciders
                       .map((decider) =>
@@ -1691,21 +1692,29 @@ export function JudgmentCaseDetailPage() {
                 資料
               </h2>
             </div>
-            {item.citation && (
+            {!item.citation && (item.attachments ?? []).length === 0 ? (
+              <p className="muted">資料はありません</p>
+            ) : (
               <>
-                <span className="badge">{item.citation.documentTitle}</span>
-                <blockquote className="quote">{item.citation.quote}</blockquote>
-                {item.citation.url ? (
-                  <a className="link" href={item.citation.url}>
-                    原文を開く
-                  </a>
-                ) : null}
+                {item.citation && (
+                  <>
+                    <span className="badge">{item.citation.documentTitle}</span>
+                    <blockquote className="quote">
+                      {item.citation.quote}
+                    </blockquote>
+                    {item.citation.url ? (
+                      <a className="link" href={item.citation.url}>
+                        原文を開く
+                      </a>
+                    ) : null}
+                  </>
+                )}
+                <AttachmentListContainer
+                  attachments={item.attachments}
+                  rowsById={rowsById}
+                />
               </>
             )}
-            <AttachmentListContainer
-              attachments={item.attachments}
-              rowsById={rowsById}
-            />
           </Card>
         </div>
       </ApiState>
@@ -1760,7 +1769,7 @@ export function CriteriaPage() {
       </div>
       <ApiState loading={result.loading} error={result.error}>
         <ListTable
-          headers={["判断軸", "資料", "事例数(件)"]}
+          headers={["判断軸", "組織", "事例数(件)"]}
           rows={result.data.items
             .filter(
               (item) =>
@@ -2356,7 +2365,7 @@ export function UsersPage() {
           role="status"
         />
       )}
-      <Card aria-label="CSV の取り込み">
+      <Card aria-label="CSV の取り込み" className="csv-import-card">
         <div className="card-h">
           <h2>
             <FileText aria-hidden="true" />

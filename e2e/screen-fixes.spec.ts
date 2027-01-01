@@ -203,3 +203,24 @@ test("redirects when a user creation request receives 401", async ({
   await response;
   await expect(page).toHaveURL(/\/login\?next=%2Fusers/i);
 });
+
+test("shows the organization column on the criteria list and the security title", async ({
+  page,
+}) => {
+  await openLogin(page);
+  await signIn(page, superAdmin.email, superAdmin.password);
+  await page.goto("/judgment-criteria");
+  await expect(
+    page.getByRole("columnheader", { name: "組織", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "資料", exact: true }),
+  ).toHaveCount(0);
+  await page.goto("/account-security");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "セキュリティ", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "二要素認証", exact: true }),
+  ).toBeVisible();
+});

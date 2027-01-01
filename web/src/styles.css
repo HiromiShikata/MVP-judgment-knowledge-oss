@@ -1752,6 +1752,27 @@ main.content {
 .legal-document > * + * {
   margin-top: 12px;
 }
+.login-card.stacked-form label {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+.login-card.stacked-form input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.totp-status > * + * {
+  margin-top: 12px;
+}
+.csv-import-card {
+  margin-top: 16px;
+}
+.plan-choice > .page-title,
+.signup-confirmation > .page-title {
+  margin-bottom: 16px;
+}
+.usage-summary > h2 {
+  margin-bottom: 12px;
+}
 .totp-enrollment {
   display: grid;
   gap: 12px;

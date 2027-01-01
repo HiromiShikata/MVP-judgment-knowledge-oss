@@ -9,7 +9,7 @@ export function UsageSummary({
   items: UsageLimitItem[];
 }) {
   return (
-    <Card>
+    <Card className="usage-summary">
       <h2>{periodLabel}</h2>
       {items.length === 0 ? (
         <p>この組織の契約がありません。</p>

@@ -10,8 +10,8 @@ export function TotpStatusCard({
   onStartEnrollment: () => void;
 }) {
   return (
-    <Card>
-      <h1>二要素認証</h1>
+    <Card className="totp-status">
+      <h2>二要素認証</h2>
       <p>
         状態: <strong>{enabled ? "オン" : "オフ"}</strong>
       </p>

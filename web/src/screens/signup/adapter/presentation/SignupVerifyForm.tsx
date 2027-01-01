@@ -19,7 +19,7 @@ export function SignupVerifyForm({
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   return (
-    <Card className="login-card">
+    <Card className="login-card stacked-form">
       <h1>組織と利用者の登録</h1>
       {error !== null && (
         <div role="alert" className="alert">

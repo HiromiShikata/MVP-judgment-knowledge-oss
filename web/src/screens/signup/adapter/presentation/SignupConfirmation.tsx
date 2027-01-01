@@ -3,6 +3,7 @@ import { Button, Card } from "../../../../adapter/presentation/ui";
 import type { SignupPlan } from "../../domain/signupTypes";
 
 const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`;
+const count = (amount: number) => amount.toLocaleString("ja-JP");
 
 export function SignupConfirmation({
   plan,
@@ -19,7 +20,7 @@ export function SignupConfirmation({
 }) {
   return (
     <Card className="signup-confirmation">
-      <h1>契約内容の確認</h1>
+      <h1 className="page-title">契約内容の確認</h1>
       {error !== null && (
         <div role="alert" className="alert">
           {error}
@@ -31,9 +32,9 @@ export function SignupConfirmation({
         <dt>利用者数</dt>
         <dd>{plan.userLimit} 人</dd>
         <dt>AI への相談（1 か月）</dt>
-        <dd>{plan.consultationLimitPerPeriod} 回</dd>
+        <dd>{count(plan.consultationLimitPerPeriod)} 回</dd>
         <dt>資料の取り込み（1 か月）</dt>
-        <dd>{plan.documentExtractionLimitPerPeriod} 回</dd>
+        <dd>{count(plan.documentExtractionLimitPerPeriod)} 回</dd>
         <dt>税込の総額（1 か月）</dt>
         <dd>{yen(plan.priceTaxIncludedYen)}</dd>
         <dt>税抜の額（1 か月）</dt>

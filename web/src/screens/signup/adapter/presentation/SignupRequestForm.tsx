@@ -25,7 +25,7 @@ export function SignupRequestForm({
       </Card>
     );
   return (
-    <Card className="login-card">
+    <Card className="login-card stacked-form">
       <h1>新規登録</h1>
       <p className="login-brand">{productName}</p>
       {failed && (

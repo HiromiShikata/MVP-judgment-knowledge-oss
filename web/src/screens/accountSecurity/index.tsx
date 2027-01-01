@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiFailureNotice } from "../../adapter/presentation/ApiFailureNotice";
+import { Page } from "../../adapter/presentation/layout";
 import { useCanManageContract } from "../../adapter/presentation/sessionPermissions";
 import { Card } from "../../adapter/presentation/ui";
 import { useApi } from "../../adapter/repository/useApi";
@@ -160,47 +161,51 @@ export function AccountSecurityPage() {
   const enabled = enabledNow ?? session.data.totpEnabled;
   return (
     <section className="page">
-      {recoveryCodes ? (
-        <RecoveryCodesPanel
-          codes={recoveryCodes}
-          onDone={() => setRecoveryCodes(null)}
-        />
-      ) : enrollment ? (
-        <TotpEnrollmentPanel
-          enrollment={enrollment}
-          invalid={invalid}
-          onConfirm={(code) => {
-            void confirmTotpEnrollment(code).then((codes) => {
-              if (codes) {
-                setEnrollment(null);
-                setEnabledNow(true);
-                setRecoveryCodes(codes);
-              } else setInvalid(true);
-            });
-          }}
-        />
-      ) : (
-        <TotpStatusCard
-          enabled={enabled}
-          notice={
-            disableStatus === "disabled" ? "二要素認証を無効にしました。" : null
-          }
-          onStartEnrollment={() => {
-            void startTotpEnrollment().then(setEnrollment);
-          }}
-        />
-      )}
-      {enabled && (
-        <TotpDisableForm
-          status={disableStatus}
-          onSubmit={(password) => {
-            void disableTotp(password).then((status) => {
-              setDisableStatus(status);
-              if (status === "disabled") setEnabledNow(false);
-            });
-          }}
-        />
-      )}
+      <Page title="セキュリティ">
+        {recoveryCodes ? (
+          <RecoveryCodesPanel
+            codes={recoveryCodes}
+            onDone={() => setRecoveryCodes(null)}
+          />
+        ) : enrollment ? (
+          <TotpEnrollmentPanel
+            enrollment={enrollment}
+            invalid={invalid}
+            onConfirm={(code) => {
+              void confirmTotpEnrollment(code).then((codes) => {
+                if (codes) {
+                  setEnrollment(null);
+                  setEnabledNow(true);
+                  setRecoveryCodes(codes);
+                } else setInvalid(true);
+              });
+            }}
+          />
+        ) : (
+          <TotpStatusCard
+            enabled={enabled}
+            notice={
+              disableStatus === "disabled"
+                ? "二要素認証を無効にしました。"
+                : null
+            }
+            onStartEnrollment={() => {
+              void startTotpEnrollment().then(setEnrollment);
+            }}
+          />
+        )}
+        {enabled && (
+          <TotpDisableForm
+            status={disableStatus}
+            onSubmit={(password) => {
+              void disableTotp(password).then((status) => {
+                setDisableStatus(status);
+                if (status === "disabled") setEnabledNow(false);
+              });
+            }}
+          />
+        )}
+      </Page>
     </section>
   );
 }

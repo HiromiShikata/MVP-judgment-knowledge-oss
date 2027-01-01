@@ -23,7 +23,8 @@ export function UsageLimitMeter({ items }: UsageLimitMeterProps) {
             value={Math.min(item.used, item.limit)}
           />
           <span className="usage-limit-meter__count">
-            {item.used} / {item.limit} {item.unit}
+            {item.used.toLocaleString("ja-JP")} /{" "}
+            {item.limit.toLocaleString("ja-JP")} {item.unit}
           </span>
           {item.used >= item.limit && (
             <span className="usage-limit-meter__reached">上限</span>
