@@ -29,7 +29,7 @@ export async function deleteSession(): Promise<void> {
 
 export async function createDocument(
   body: FormData | string,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; id?: string }> {
   const response = await fetch("/api/documents", {
     method: "POST",
     headers:
@@ -41,8 +41,10 @@ export async function createDocument(
   if (redirectUnauthorized(response.status)) return { ok: false, message: "" };
   const result = (await response.json().catch(() => ({}))) as {
     error?: string;
+    id?: string;
   };
   return {
+    id: result.id,
     ok: response.ok,
     message:
       result.error ?? (response.ok ? "保存しました" : "登録に失敗しました"),

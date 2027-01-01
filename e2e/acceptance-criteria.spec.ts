@@ -129,8 +129,22 @@ test("C1 card titles are icon-bearing headings with the title as accessible name
       /\/api\/consultations\/[^/]+$/.test(response.url()) &&
       response.ok(),
   );
+  const sessionLoaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      new URL(response.url()).pathname === "/api/session" &&
+      response.ok(),
+  );
+  const organizationsLoaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      new URL(response.url()).pathname === "/api/organizations" &&
+      response.ok(),
+  );
   await page.getByRole("button", { name: "相談する" }).click();
   await consultationResponse;
+  await sessionLoaded;
+  await organizationsLoaded;
   await expect(page.getByText("読み込み中", { exact: true })).toHaveCount(0);
   for (const card of ["状況", "判断の記録", "似た判断の事例"])
     await assertHeadingIcon(page, card);

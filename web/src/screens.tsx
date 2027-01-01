@@ -14,6 +14,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -33,6 +34,15 @@ import {
   ConsultSubmitButton,
   consultationFailureMessage,
 } from "./adapter/presentation/consultSubmit";
+import { DocumentDetailHeader } from "./adapter/presentation/documentDetailHeader";
+import { DocumentExtractionControl } from "./adapter/presentation/documentExtractionControl";
+import { DocumentExtractionNotice } from "./adapter/presentation/documentExtractionNotice";
+import {
+  type DocumentJudgment,
+  DocumentJudgmentList,
+} from "./adapter/presentation/documentJudgmentList";
+import { DocumentSourceLink } from "./adapter/presentation/documentSourceLink";
+import { JudgmentCaseContent } from "./adapter/presentation/judgmentCaseContent";
 import { Page } from "./adapter/presentation/layout";
 import {
   Button,
@@ -50,6 +60,7 @@ import {
   redirectUnauthorized,
   useAttachmentRows,
 } from "./adapter/repository/useApi";
+import { apiResultReducer, initialApiResultState } from "./shared/apiResult";
 import { safeNextPath } from "./shared/loginPath";
 
 type ApiResult<T> = {
@@ -59,49 +70,47 @@ type ApiResult<T> = {
   reload: () => void;
 };
 function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
-  const [data, setData] = useState(fallback);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [state, dispatch] = useReducer(
+    apiResultReducer<T>,
+    initialApiResultState(fallback, path !== null),
+  );
+  const sequence = useRef(0);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     if (path === null) {
-      setData(fallback);
-      setLoading(false);
-      setError(null);
+      dispatch({ type: "reset", data: fallback });
       return;
     }
-    let active = true;
-    setLoading(true);
+    sequence.current += 1;
+    const current = sequence.current;
+    dispatch({ type: "requested", path, sequence: current });
     fetch(path)
       .then(async (response) => {
-        if (redirectUnauthorized(response.status)) return;
+        if (redirectUnauthorized(response.status)) {
+          dispatch({ type: "abandoned", path, sequence: current });
+          return;
+        }
         const body = (await response.json().catch(() => ({}))) as {
           error?: string;
         } & T;
         if (!response.ok)
           throw new Error(body.error ?? "読み込みに失敗しました");
-        if (active) {
-          setData(body);
-          setError(null);
-        }
+        dispatch({ type: "succeeded", path, sequence: current, data: body });
       })
       .catch((reason: unknown) => {
-        if (active)
-          setError(
+        dispatch({
+          type: "failed",
+          path,
+          sequence: current,
+          message:
             reason instanceof Error ? reason.message : "読み込みに失敗しました",
-          );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        });
       });
-    return () => {
-      active = false;
-    };
   }, [path, version]);
   return {
-    data,
-    loading,
-    error,
+    data: state.data,
+    loading: state.loading,
+    error: state.error,
     reload: () => setVersion((value) => value + 1),
   };
 }
@@ -473,6 +482,7 @@ type JudgmentCaseItem = {
   attachments?: AttachmentItem[];
   createdAt?: string;
 };
+const EMPTY_MARKER = "—";
 type AttachmentItem = {
   id: string;
   kind: "image" | "csv";
@@ -530,7 +540,7 @@ export function SimilarJudgmentCaseCard({ item }: { item: JudgmentCaseItem }) {
         <dt>判断</dt>
         <dd className="clamp3 strong-t">{item.decision}</dd>
         <dt>理由</dt>
-        <dd className="clamp3">{item.reason}</dd>
+        <dd className="clamp3">{item.reason || EMPTY_MARKER}</dd>
         <dt>判断軸</dt>
         <dd>
           {item.criteria.length > 0 ? (
@@ -564,6 +574,10 @@ export function SimilarJudgmentCaseCard({ item }: { item: JudgmentCaseItem }) {
         </dd>
       </dl>
       <div className="meta case-meta">
+        {(item.deciders.length === 0 ||
+          item.deciders.some(
+            (decider) => decider.name !== decider.organizationName,
+          )) && <span>判断者: {item.deciders[0]?.name || EMPTY_MARKER}</span>}
         {item.deciders[0]?.organizationName && (
           <span>
             組織:{" "}
@@ -577,10 +591,7 @@ export function SimilarJudgmentCaseCard({ item }: { item: JudgmentCaseItem }) {
         )}
         {item.citation?.url && (
           <span>
-            <span>出所</span>:{" "}
-            <a className="link" href={item.citation.url}>
-              原文を開く
-            </a>
+            <span>出所</span>: <DocumentSourceLink url={item.citation.url} />
           </span>
         )}
         {item.decidedOn && (
@@ -1442,7 +1453,7 @@ export function JudgmentCasesPage() {
                 <dt>判断</dt>
                 <dd className="clamp3 strong-t">{item.decision}</dd>
                 <dt>理由</dt>
-                <dd className="clamp3">{item.reason}</dd>
+                <dd className="clamp3">{item.reason || EMPTY_MARKER}</dd>
               </dl>
               {item.citation?.quote && (
                 <blockquote className="quote">{item.citation.quote}</blockquote>
@@ -1483,9 +1494,7 @@ export function JudgmentCasesPage() {
                 )}
                 {item.citation &&
                   (item.citation.url ? (
-                    <a className="link" href={item.citation.url}>
-                      原文を開く
-                    </a>
+                    <DocumentSourceLink url={item.citation.url} />
                   ) : null)}
                 <Link className="link" to={`/judgment-cases/${item.id}`}>
                   詳細
@@ -1533,42 +1542,16 @@ export function JudgmentCaseDetailPage() {
               </h2>
             </div>
             <dl className="dl">
-              {item.situation && (
-                <>
-                  <dt>状況</dt>
-                  <dd>{item.situation}</dd>
-                </>
-              )}
-              {item.decision && (
-                <>
-                  <dt>判断</dt>
-                  <dd>{item.decision}</dd>
-                </>
-              )}
-              {item.reason && (
-                <>
-                  <dt>理由</dt>
-                  <dd>{item.reason}</dd>
-                </>
-              )}
+              <JudgmentCaseContent
+                situation={item.situation}
+                decision={item.decision}
+                reason={item.reason}
+                deciders={item.deciders}
+              />
               {item.decidedOn && (
                 <>
                   <dt>日付</dt>
                   <dd>{item.decidedOn.slice(0, 10)}</dd>
-                </>
-              )}
-              {item.deciders.length > 0 && (
-                <>
-                  <dt>組織</dt>
-                  <dd>
-                    {item.deciders
-                      .map((decider) =>
-                        decider.name === decider.organizationName
-                          ? decider.name
-                          : `${decider.name}（${decider.organizationName}）`,
-                      )
-                      .join("、")}
-                  </dd>
                 </>
               )}
             </dl>
@@ -1607,12 +1590,12 @@ export function JudgmentCaseDetailPage() {
             </div>
             {item.citation && (
               <>
-                <span className="badge">{item.citation.documentTitle}</span>
+                <span className="badge document-title-badge">
+                  {item.citation.documentTitle}
+                </span>
                 <blockquote className="quote">{item.citation.quote}</blockquote>
                 {item.citation.url ? (
-                  <a className="link" href={item.citation.url}>
-                    原文を開く
-                  </a>
+                  <DocumentSourceLink url={item.citation.url} />
                 ) : null}
               </>
             )}
@@ -1811,6 +1794,19 @@ export function DocumentDialog({
     </Dialog>
   );
 }
+const documentExtractions = new Set<string>();
+const documentExtractionFailures = new Set<string>();
+const documentExtractionListeners = new Set<() => void>();
+const documentExtractionNotify = () =>
+  documentExtractionListeners.forEach((listener) => {
+    listener();
+  });
+
+const documentExtractionFailureMessage =
+  "判断を抽出できませんでした。もう一度抽出できます。";
+const documentExtractionOrganizationMessage =
+  "所属組織を割り当ててから抽出してください。";
+
 export function DocumentsPage() {
   const [params, setParams] = useSearchParams();
   const dialog = params.get("dialog");
@@ -1820,7 +1816,99 @@ export function DocumentsPage() {
     `/api/documents?q=${encodeURIComponent(q)}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
     { items: [], total: 0 },
   );
-  const [message] = useState("");
+  const session = useApiResult<{
+    features?: { documentExtraction: boolean };
+    user: { organizationIds: string[] };
+  }>("/api/session", { user: { organizationIds: [] } });
+  const hasOrganization = session.data.user.organizationIds.length > 0;
+  const canExtract = session.loading || hasOrganization;
+  const extractionEnabled = session.data.features?.documentExtraction === true;
+  const [pendingExtractionId, setPendingExtractionId] = useState<string | null>(
+    null,
+  );
+  const [notices, setNotices] = useState<
+    Record<string, { message: string; resumeAt: string }>
+  >({});
+  const [, setExtractionVersion] = useState(0);
+  useEffect(() => {
+    const listener = () => {
+      setExtractionVersion((version) => version + 1);
+      result.reload();
+    };
+    documentExtractionListeners.add(listener);
+    return () => {
+      documentExtractionListeners.delete(listener);
+    };
+  }, []);
+  const extractDocument = async (id: string) => {
+    if (session.loading) {
+      setPendingExtractionId(id);
+      return;
+    }
+    if (!hasOrganization) {
+      setNotices((current) => ({
+        ...current,
+        [id]: { message: documentExtractionOrganizationMessage, resumeAt: "" },
+      }));
+      return;
+    }
+    if (documentExtractions.has(id)) return;
+    documentExtractions.add(id);
+    documentExtractionFailures.delete(id);
+    documentExtractionNotify();
+    setNotices((current) => ({
+      ...current,
+      [id]: { message: "", resumeAt: "" },
+    }));
+    try {
+      const response = await fetch(
+        `/api/documents/${encodeURIComponent(id)}/extractions`,
+        { method: "POST" },
+      );
+      if (redirectUnauthorized(response.status)) return;
+      if (response.status === 429) {
+        const body = (await response.json()) as {
+          error: string;
+          resumeAt: string;
+        };
+        setNotices((current) => ({
+          ...current,
+          [id]: { message: body.error, resumeAt: body.resumeAt },
+        }));
+      } else if (!response.ok) {
+        documentExtractionFailures.add(id);
+        setNotices((current) => ({
+          ...current,
+          [id]: { message: documentExtractionFailureMessage, resumeAt: "" },
+        }));
+      } else
+        setNotices((current) => ({
+          ...current,
+          [id]: { message: "判断を抽出しました", resumeAt: "" },
+        }));
+    } catch {
+      documentExtractionFailures.add(id);
+      setNotices((current) => ({
+        ...current,
+        [id]: { message: documentExtractionFailureMessage, resumeAt: "" },
+      }));
+    } finally {
+      documentExtractions.delete(id);
+      documentExtractionNotify();
+    }
+  };
+  useEffect(() => {
+    if (session.loading || !pendingExtractionId) return;
+    const id = pendingExtractionId;
+    setPendingExtractionId(null);
+    if (!extractionEnabled) return;
+    void extractDocument(id);
+  }, [
+    pendingExtractionId,
+    session.loading,
+    hasOrganization,
+    extractionEnabled,
+  ]);
   return (
     <Page
       title="資料"
@@ -1866,30 +1954,65 @@ export function DocumentsPage() {
             .map((item) => [
               item.title,
               repositoryName(item.url),
-              item.url ? (
-                <a className="link" href={item.url}>
-                  原文を開く
-                </a>
+              <DocumentSourceLink url={item.url} />,
+              extractionEnabled ? (
+                <>
+                  <div>
+                    <DocumentExtractionControl
+                      status={
+                        documentExtractionFailures.has(item.id) &&
+                        item.status !== "review" &&
+                        item.status !== "extracted"
+                          ? "failed"
+                          : item.status
+                      }
+                      stale={
+                        (item as DocumentItem & { extractionStale: boolean })
+                          .extractionStale
+                      }
+                      emptyReview={
+                        item.status === "review" && item.judgmentCaseCount === 0
+                      }
+                      pending={documentExtractions.has(item.id)}
+                      documentId={item.id}
+                      onExtract={() => void extractDocument(item.id)}
+                      canExtract={canExtract}
+                      extractionBlockedMessage={
+                        documentExtractionOrganizationMessage
+                      }
+                    />
+                  </div>
+                  <DocumentExtractionNotice
+                    message={notices[item.id]?.message ?? ""}
+                  />
+                </>
               ) : (
-                "—"
+                <span className="status-badge">
+                  {item.status === "extracted"
+                    ? "抽出済み"
+                    : item.status === "review"
+                      ? "確認待ち"
+                      : "登録済み"}
+                </span>
               ),
-              <span className="status-badge">
-                {item.status === "extracted"
-                  ? "抽出済み"
-                  : item.status === "review"
-                    ? "確認待ち"
-                    : "登録済み"}
-              </span>,
               String(item.judgmentCaseCount),
               String(item.judgmentCriterionCount),
             ])}
         />
       </State>
-      {message && <p role="alert">{message}</p>}
       {dialog === "register" && (
         <DocumentDialog
           reload={result.reload}
-          onSubmit={createDocument}
+          onSubmit={async (body) => {
+            const created = await createDocument(body);
+            if (
+              created.ok &&
+              created.id &&
+              (session.loading || extractionEnabled)
+            )
+              setPendingExtractionId(created.id);
+            return created;
+          }}
           onClose={() => {
             params.delete("dialog");
             setParams(params);
@@ -1897,6 +2020,114 @@ export function DocumentsPage() {
         />
       )}
     </Page>
+  );
+}
+
+export function DocumentDetailPage() {
+  const { documentId } = useParams();
+  const documents = useApiResult<{ items: DocumentItem[]; total: number }>(
+    "/api/documents",
+    { items: [], total: 0 },
+  );
+  const session = useApiResult<{
+    features?: { documentExtraction: boolean };
+    user: { organizationIds: string[] };
+  }>("/api/session", { user: { organizationIds: [] } });
+  const extractionEnabled = session.data.features?.documentExtraction === true;
+  const judgments = useApiResult<{ items: DocumentJudgment[] }>(
+    extractionEnabled
+      ? `/api/documents/${encodeURIComponent(documentId ?? "")}/judgment-cases`
+      : null,
+    { items: [] },
+  );
+  const [message, setMessage] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const document = documents.data.items.find((item) => item.id === documentId);
+  const canExtract =
+    session.loading || session.data.user.organizationIds.length > 0;
+  return (
+    <>
+      <div className="page-head">
+        <h1 className="page-title">
+          <FileText className="i" aria-hidden="true" />
+          <span>資料の詳細</span>
+        </h1>
+        <div className="actions">
+          <Link className="button" to="/documents">
+            一覧へ
+          </Link>
+        </div>
+      </div>
+      <State
+        loading={documents.loading || (extractionEnabled && judgments.loading)}
+        error={documents.error || (extractionEnabled ? judgments.error : null)}
+      >
+        {document ? (
+          <div className="cards">
+            <DocumentDetailHeader title={document.title} url={document.url} />
+            <p>
+              {document.status === "review"
+                ? "確認待ち"
+                : document.status === "extracted"
+                  ? "抽出済み"
+                  : document.status === "failed"
+                    ? "抽出に失敗"
+                    : document.status === "extracting"
+                      ? "判断を抽出しています"
+                      : "登録済み"}
+            </p>
+            {extractionEnabled && (
+              <DocumentJudgmentList
+                judgments={judgments.data.items}
+                canExtract={canExtract}
+                extractionBlockedMessage={documentExtractionOrganizationMessage}
+                canConfirm={
+                  document.status === "review" && document.judgmentCaseCount > 0
+                }
+                onRetry={
+                  document.status === "review" &&
+                  document.judgmentCaseCount === 0 &&
+                  !retrying
+                    ? () => {
+                        setRetrying(true);
+                        setMessage("");
+                        void request(
+                          `/api/documents/${encodeURIComponent(document.id)}/extractions`,
+                          "POST",
+                        )
+                          .then((response) => {
+                            if (!response.ok) setMessage(response.message);
+                            documents.reload();
+                            judgments.reload();
+                          })
+                          .catch(() =>
+                            setMessage(documentExtractionFailureMessage),
+                          )
+                          .finally(() => setRetrying(false));
+                      }
+                    : undefined
+                }
+                onConfirm={() => {
+                  void request(
+                    `/api/documents/${encodeURIComponent(document.id)}/status`,
+                    "PUT",
+                    { status: "extracted" },
+                  )
+                    .then((response) => {
+                      if (response.ok) documents.reload();
+                      else setMessage(response.message);
+                    })
+                    .catch(() => setMessage("更新に失敗しました"));
+                }}
+              />
+            )}
+            {message && <p role="alert">{message}</p>}
+          </div>
+        ) : (
+          <p>資料がありません</p>
+        )}
+      </State>
+    </>
   );
 }
 

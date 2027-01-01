@@ -59,6 +59,7 @@ const organizationCriteria = [
       .flatMap((item) => item.criteria),
   ),
 ];
+
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -393,7 +394,7 @@ test.describe
       await page.reload();
       await expect(
         page.getByRole("row", {
-          name: /E2E URL資料 .*登録済み/,
+          name: /E2E URL資料 .*確認待ち/,
         }),
       ).toBeVisible();
     });

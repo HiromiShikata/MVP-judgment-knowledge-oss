@@ -240,11 +240,13 @@ for (const viewport of [
       const similarBox = await similar.boundingBox();
       expect(situationBox).not.toBeNull();
       expect(similarBox).not.toBeNull();
+      if (!situationBox || !similarBox)
+        throw new Error("consultation columns must have bounding boxes");
       if (viewport.width === 1280)
-        expect(similarBox!.x).toBeGreaterThan(
-          situationBox!.x + situationBox!.width,
+        expect(similarBox.x).toBeGreaterThan(
+          situationBox.x + situationBox.width,
         );
-      else expect(Math.abs(similarBox!.x - situationBox!.x)).toBeLessThan(2);
+      else expect(Math.abs(similarBox.x - situationBox.x)).toBeLessThan(2);
     });
 
     test("exposes filters and conditional creation controls", async ({
