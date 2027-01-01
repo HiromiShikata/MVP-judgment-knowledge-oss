@@ -46,12 +46,27 @@ npx wrangler d1 execute mvp-judgment-knowledge --remote --command "INSERT INTO f
 - `--remote` は Cloudflare 上の D1 を変更します。打ち合わせ環境で有効にするときは、その環境の D1 に対して実行します。
 - ローカルの開発環境と E2E では `--remote` を `--local --persist-to "$PERSIST_DIR"` に置き換えます。E2E は `e2e/feature-flags.ts` でこの行を投入します。
 
-デプロイの前に、`0005_ai_usage.sql` が適用済みであることを確認し、対象の D1 へ次の 3 つのマイグレーションをこの順序で適用してください。
+Deploy in this order. Publish the Worker only after the steps below are done.
 
-- `0006_extraction_started_at.sql`: `document` テーブルに抽出開始時刻を追加します。
+1. Confirm that `0005_ai_usage.sql` is already applied to the target D1.
+2. Apply the following three migrations to the target D1 in this order:
 
-- `0007_feature_flags.sql`: `feature_flag` テーブル（`name`、`enabled`）を作成します。`GET /api/session` は毎回このテーブルを読みます。
-- `0008_document_registrant.sql`: `document` テーブルに `registered_by_user_id` と `registered_by_superadmin` の 2 列を追加します。文書の取得と登録・更新はこの 2 列を読み書きします。
+   - `0006_extraction_started_at.sql`: `document` テーブルに抽出開始時刻を追加します。
+
+   - `0007_feature_flags.sql`: `feature_flag` テーブル（`name`、`enabled`）を作成します。`GET /api/session` は毎回このテーブルを読みます。
+   - `0008_document_registrant.sql`: `document` テーブルに `registered_by_user_id` と `registered_by_superadmin` の 2 列を追加します。文書の取得と登録・更新はこの 2 列を読み書きします。
+
+3. Before publishing the Worker, confirm that the `feature_flag` table exists in the target D1. Without it, `GET /api/session` returns 500 and no one can sign in:
+
+   ```sh
+   npx wrangler d1 execute mvp-judgment-knowledge --remote --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'feature_flag'"
+   ```
+
+   Continue only when the result lists `feature_flag`.
+
+4. Publish the Worker with `wrangler deploy`.
+
+This repository has no automatic deployment workflow. Deploy only with the steps above.
 
 適用前のスキーマのままこのコードをデプロイすると、`GET /api/session` と文書の API が失敗します。
 
