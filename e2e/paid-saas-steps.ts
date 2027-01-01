@@ -137,7 +137,7 @@ export async function payForPlan(page: Page, shot: Shot) {
 
 export async function logIn(page: Page, email: string, password: string) {
   await page.goto("/login");
-  await page.getByLabel("メールアドレス").fill(email);
+  await page.getByLabel("メール", { exact: true }).fill(email);
   await page.getByLabel("パスワード").fill(password);
   const session = page.waitForResponse(
     (response) =>
@@ -167,6 +167,10 @@ export async function createRole(page: Page, name: string) {
   await page.getByLabel("ロール名").fill(name);
   await page.getByRole("button", { name: "作成", exact: true }).click();
   expect((await created).ok()).toBeTruthy();
+  await page
+    .getByRole("dialog", { name: "ロールを作成" })
+    .getByRole("button", { name: "閉じる" })
+    .click();
 }
 
 export async function createUser(

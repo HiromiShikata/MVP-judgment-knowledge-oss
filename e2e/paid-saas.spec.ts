@@ -365,7 +365,7 @@ test("d: password reset by mail", async ({ page }) => {
   await page.getByRole("button", { name: "パスワードを設定する" }).click();
   await capture(page, "d-02-password-reset-done");
   await page.goto("/login");
-  await page.getByLabel("メールアドレス").fill(email);
+  await page.getByLabel("メール", { exact: true }).fill(email);
   await page.getByLabel("パスワード").fill(password);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(
@@ -400,7 +400,7 @@ test("e: two-factor enrollment, logout, login with a code computed in the test",
   await expect(
     page.getByRole("button", { name: "ログイン", exact: true }),
   ).toBeVisible();
-  await page.getByLabel("メールアドレス").fill(email);
+  await page.getByLabel("メール", { exact: true }).fill(email);
   await page.getByLabel("パスワード").fill(password);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByRole("heading", { name: "認証コード" })).toBeVisible();

@@ -131,6 +131,10 @@ const addRoleOnRolesPage = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "作成", exact: true }).click();
   expect((await created).ok()).toBeTruthy();
   await expect(page.getByLabel("ロール名")).toHaveValue("");
+  await page
+    .getByRole("dialog", { name: "ロールを作成" })
+    .getByRole("button", { name: "閉じる" })
+    .click();
 };
 
 test("h: the audit log lists the actions of scene g, loads older entries, and refuses a user without viewAuditLog", async ({
