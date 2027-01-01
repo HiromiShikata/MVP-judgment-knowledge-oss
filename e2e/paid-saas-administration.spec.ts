@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import {
+  boxOf,
   capture,
   createRole,
   createUser,
   detailValue,
   expectNoHorizontalOverflow,
+  expectTitleSizeMatchesDashboard,
   logIn,
   logOut,
   noShot,
@@ -194,6 +196,7 @@ test("h: the audit log lists the actions of scene g, loads older entries, and re
   ).toHaveCount(0);
   await capture(page, "h-audit-first-page");
   await expectNoHorizontalOverflow(page);
+  await expectTitleSizeMatchesDashboard(page);
 
   const olderPage = page.waitForResponse(
     (response) =>
@@ -267,6 +270,22 @@ test("j: the export holds the Owner's company and no other company's records", a
 
   const exported = page.waitForEvent("download");
   await page.goto("/tenant-export");
+  await expect(page.getByRole("link", { name: "JSON で書き出す" })).toHaveClass(
+    /\bprimary\b/,
+  );
+  const cards = await page
+    .locator("section.card")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect()),
+    );
+  expect(cards).toHaveLength(3);
+  for (let index = 1; index < cards.length; index++) {
+    const previous = cards[index - 1];
+    const current = cards[index];
+    expect(
+      (current?.top ?? 0) - (previous?.bottom ?? 0),
+    ).toBeGreaterThanOrEqual(16);
+  }
   await page.getByRole("link", { name: "JSON で書き出す" }).click();
   const download = await exported;
   const file = readFileSync(await download.path(), "utf8");
@@ -401,6 +420,14 @@ test("i: the Owner is refused an internal provider, saves Google, and a user of 
     .getByLabel("クライアントシークレット")
     .fill("e2e-invented-client-secret");
   await page.getByLabel("有効").check();
+  await expect(
+    page.getByRole("button", { name: "保存", exact: true }),
+  ).toHaveClass(/\bprimary\b/);
+  const enabledBox = await boxOf(page, 'input[name="enabled"]');
+  const saveBox = await boxOf(page, 'form button[type="submit"]');
+  expect(saveBox.y).toBeGreaterThanOrEqual(
+    enabledBox.y + enabledBox.height + 8,
+  );
   const refused = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/tenant-oidc-connection" &&

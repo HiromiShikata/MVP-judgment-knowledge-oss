@@ -2,7 +2,12 @@ import { createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { mailDir } from "./paid-saas-steps";
+import {
+  boxOf,
+  expectCardLayoutAtBothWidths,
+  expectTitleSizeMatchesDashboard,
+  mailDir,
+} from "./paid-saas-steps";
 
 test.describe.configure({ mode: "serial" });
 
@@ -155,6 +160,12 @@ async function signUpToConfirmation(page: Page, email: string, shot: Shot) {
   await expect(
     page.getByRole("heading", { name: "プランを選ぶ" }),
   ).toBeVisible();
+  await expectCardLayoutAtBothWidths(page, {
+    card: ".plan-list > li > .card",
+    container: ".plan-choice",
+    minTop: 0,
+    below: ".session-logout button",
+  });
   await shot("04-plan-choice");
   await page.getByRole("button", { name: `${planName} を選ぶ` }).click();
   await expect(page).toHaveURL(/\/signup\/confirm\?plan=standard-test$/);
@@ -268,6 +279,9 @@ test("b: declined card stops business screens and paying opens them again", asyn
   await expect(notice).toContainText(
     "支払い方法を更新すると、業務を再開できます。",
   );
+  await expect(
+    page.getByRole("button", { name: "支払いと契約を管理・解約" }),
+  ).toBeVisible();
   await capture(page, "b-01-contract-payment-failed");
   await page.getByRole("link", { name: "相談", exact: true }).click();
   await expect(page).toHaveURL(/\/consultations\/new$/);
@@ -339,6 +353,7 @@ test("c: cancellation in the portal shows the end date and keeps business screen
   await expect(fieldValue(page, "解約")).toHaveText("期間の末で解約");
   await expect(fieldValue(page, "期間の終了日")).toHaveText(/\d{4}年/);
   await capture(page, "c-01-contract-cancel-scheduled");
+  await expectTitleSizeMatchesDashboard(page);
   await page.getByRole("link", { name: "相談", exact: true }).click();
   await expect(page).toHaveURL(/\/consultations\/new$/);
   await capture(page, "c-02-consultation-open");
@@ -353,6 +368,10 @@ test("d: password reset by mail", async ({ page }) => {
     page.getByRole("button", { name: "ログイン", exact: true }),
   ).toBeVisible();
   await page.goto("/password-reset");
+  await expectCardLayoutAtBothWidths(page, { card: ".card", minTop: 16 });
+  await expect(
+    page.getByRole("button", { name: "再設定のメールを送る" }),
+  ).toHaveClass(/\bprimary\b/);
   await page.getByLabel("メールアドレス").fill(email);
   await capture(page, "d-01-password-reset-request");
   await page.getByRole("button", { name: "再設定のメールを送る" }).click();
@@ -360,6 +379,10 @@ test("d: password reset by mail", async ({ page }) => {
     "メールを送信しました。受信箱を確認してください。",
   );
   await openMailLink(page, email, "パスワードの再設定");
+  await expectCardLayoutAtBothWidths(page, { card: ".card", minTop: 16 });
+  await expect(
+    page.getByRole("button", { name: "パスワードを設定する" }),
+  ).toHaveClass(/\bprimary\b/);
   await page.getByLabel("新しいパスワード（12文字以上）").fill(renewedPassword);
   await page.getByLabel("新しいパスワード（確認）").fill(renewedPassword);
   await page.getByRole("button", { name: "パスワードを設定する" }).click();
@@ -392,10 +415,22 @@ test("e: two-factor enrollment, logout, login with a code computed in the test",
     .getByLabel("認証アプリの 6 桁のコード")
     .fill(totpAt(secret, Date.now() / 1000));
   await capture(page, "e-01-totp-enrollment");
+  await expect(
+    page.getByRole("button", { name: "登録を完了する" }),
+  ).toHaveClass(/\bprimary\b/);
   await page.getByRole("button", { name: "登録を完了する" }).click();
   await expect(page.locator("li code")).toHaveCount(10);
   await capture(page, "e-02-recovery-codes");
-  await page.getByRole("button", { name: "保存したので完了する" }).click();
+  const doneButton = page.getByRole("button", { name: "保存したので完了する" });
+  await expect(doneButton).toHaveClass(/\bprimary\b/);
+  if (
+    await page.locator(".card", { hasText: "二要素認証の無効化" }).isVisible()
+  ) {
+    const card = await boxOf(page, ".card:has-text('二要素認証の無効化')");
+    const done = await boxOf(page, "button:text-is('保存したので完了する')");
+    expect(done.y).toBeGreaterThanOrEqual(card.y + card.height + 16);
+  }
+  await doneButton.click();
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(
     page.getByRole("button", { name: "ログイン", exact: true }),
@@ -404,6 +439,13 @@ test("e: two-factor enrollment, logout, login with a code computed in the test",
   await page.getByLabel("パスワード").fill(password);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByRole("heading", { name: "認証コード" })).toBeVisible();
+  await expectCardLayoutAtBothWidths(page, { card: ".card", minTop: 16 });
+  await expect(page.getByRole("button", { name: "確認する" })).toHaveClass(
+    /\bprimary\b/,
+  );
+  await expect(
+    page.getByRole("button", { name: "回復コードを使う" }),
+  ).not.toHaveClass(/\bprimary\b/);
   await capture(page, "e-03-second-factor");
   await page
     .getByLabel("認証アプリの 6 桁のコード")

@@ -88,6 +88,71 @@ export async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+export async function boxOf(page: Page, selector: string) {
+  const box = await page.locator(selector).first().boundingBox();
+  expect(box, `no box for ${selector}`).not.toBeNull();
+  return box ?? { x: 0, y: 0, width: 0, height: 0 };
+}
+
+// Checks the first card at both widths: no horizontal overflow, centred in the
+// viewport (within 2 px), inside its container, at least minTop px from the
+// top edge, and (when given) its first `below` element starts under its bottom.
+export async function expectCardLayoutAtBothWidths(
+  page: Page,
+  input: {
+    card: string;
+    container?: string;
+    minTop: number;
+    below?: string;
+  },
+) {
+  const original = page.viewportSize();
+  for (const width of screenshotWidths) {
+    await page.setViewportSize({
+      width,
+      height: original?.height ?? 800,
+    });
+    await expectNoHorizontalOverflow(page);
+    const card = await boxOf(page, input.card);
+    const clientWidth = await page.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    const centre = card.x + card.width / 2;
+    expect(Math.abs(centre - clientWidth / 2)).toBeLessThanOrEqual(2);
+    expect(card.x).toBeGreaterThanOrEqual(0);
+    expect(card.x + card.width).toBeLessThanOrEqual(clientWidth);
+    expect(card.y).toBeGreaterThanOrEqual(input.minTop);
+    if (input.container !== undefined) {
+      const container = await boxOf(page, input.container);
+      expect(card.x).toBeGreaterThanOrEqual(container.x);
+      expect(card.x + card.width).toBeLessThanOrEqual(
+        container.x + container.width,
+      );
+    }
+    if (input.below !== undefined) {
+      const below = await boxOf(page, input.below);
+      expect(below.y).toBeGreaterThanOrEqual(card.y + card.height);
+    }
+  }
+  if (original !== null) await page.setViewportSize(original);
+}
+
+// The page heading (h1) of the current page must have the same font size as
+// the heading of the dashboard. Returns to the current page afterwards.
+export async function expectTitleSizeMatchesDashboard(page: Page) {
+  const headingSize = () =>
+    page
+      .getByRole("heading", { level: 1 })
+      .evaluate((element) => getComputedStyle(element).fontSize);
+  const titleSize = await headingSize();
+  await page.getByRole("link", { name: "ダッシュボード", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "ダッシュボード" }),
+  ).toBeVisible();
+  expect(await headingSize()).toBe(titleSize);
+  await page.goBack();
+}
+
 export async function signUpAccount(
   page: Page,
   input: { email: string; tenantName: string; userName: string },
