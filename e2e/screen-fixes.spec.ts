@@ -204,9 +204,7 @@ test("redirects when a user creation request receives 401", async ({
   await expect(page).toHaveURL(/\/login\?next=%2Fusers/i);
 });
 
-test("shows the organization column on the criteria list and the security title", async ({
-  page,
-}) => {
+test("shows the organization column on the criteria list", async ({ page }) => {
   await openLogin(page);
   await signIn(page, superAdmin.email, superAdmin.password);
   await page.goto("/judgment-criteria");
@@ -216,16 +214,9 @@ test("shows the organization column on the criteria list and the security title"
   await expect(
     page.getByRole("columnheader", { name: "資料", exact: true }),
   ).toHaveCount(0);
-  await page.goto("/account-security");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "セキュリティ", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { level: 2, name: "二要素認証", exact: true }),
-  ).toBeVisible();
 });
 
-test("hides Google on the settings screen when this server cannot offer it, and explains a refused save", async ({
+test("keeps the password login on the settings screen when this server cannot offer Google", async ({
   page,
 }) => {
   await openLogin(page);
@@ -233,14 +224,16 @@ test("hides Google on the settings screen when this server cannot offer it, and 
   await page.goto("/settings");
   const settingsCard = page.getByRole("region", { name: "テナントのログイン" });
   await expect(
-    settingsCard.getByRole("checkbox", { name: "パスワード" }),
-  ).toBeVisible();
-  await expect(
     settingsCard.getByRole("checkbox", { name: "Google", exact: true }),
   ).toHaveCount(0);
-  await settingsCard.getByRole("checkbox", { name: "パスワード" }).uncheck();
-  await settingsCard.getByRole("button", { name: "設定を保存" }).click();
+  const passwordBox = settingsCard.getByRole("checkbox", {
+    name: "パスワード",
+  });
+  await expect(passwordBox).toBeChecked();
+  await expect(passwordBox).toBeDisabled();
   await expect(
-    page.getByText("Google でのログインを使えない", { exact: false }),
+    settingsCard.getByText(
+      "Google でのログインを使えないため、パスワードは外せません。",
+    ),
   ).toBeVisible();
 });

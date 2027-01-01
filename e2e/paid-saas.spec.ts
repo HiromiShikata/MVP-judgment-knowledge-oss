@@ -487,6 +487,10 @@ test("e: two-factor enrollment, logout, login with a code computed in the test",
     );
   }
   await doneButton.click();
+  await page.goto("/account-security");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "セキュリティ", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(
     page.getByRole("button", { name: "ログイン", exact: true }),

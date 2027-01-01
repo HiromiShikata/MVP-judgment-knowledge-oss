@@ -3075,12 +3075,23 @@ export function SettingsPage() {
                   <input
                     name="password"
                     type="checkbox"
+                    disabled={
+                      settings.data.googleLoginAvailable === false &&
+                      settings.data.loginMethods.includes("password")
+                    }
                     defaultChecked={settings.data.loginMethods.includes(
                       "password",
                     )}
                   />
                   パスワード
                 </label>
+                {settings.data.googleLoginAvailable === false &&
+                  settings.data.loginMethods.includes("password") && (
+                    <p className="muted">
+                      Google
+                      でのログインを使えないため、パスワードは外せません。
+                    </p>
+                  )}
               </div>
             </fieldset>
             {settings.data.totpRequired !== undefined && (
