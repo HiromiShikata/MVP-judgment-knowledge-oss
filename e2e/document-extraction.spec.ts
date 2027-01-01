@@ -44,6 +44,16 @@ async function openDetail(page: Page, title: string) {
   await expect(page).toHaveURL(/\/documents\/[^/]+$/);
 }
 
+async function confirmDocument(page: Page) {
+  const confirmed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      /\/api\/documents\/[^/]+\/status$/.test(new URL(response.url()).pathname),
+  );
+  await page.getByRole("button", { name: "確認済みにする" }).click();
+  expect((await confirmed).ok()).toBe(true);
+}
+
 async function openScreen(page: Page, title: string) {
   const menu = page.getByRole("button", { name: "メニュー" });
   if (await menu.isVisible()) await menu.click();
@@ -206,7 +216,7 @@ test.describe("document extraction", () => {
         ),
     ).toBe(true);
 
-    await page.getByRole("button", { name: "確認済みにする" }).click();
+    await confirmDocument(page);
     await page.getByRole("link", { name: "判断の事例", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "判断の事例" }),
@@ -271,7 +281,7 @@ test.describe("document extraction", () => {
       await page.setViewportSize({ width: viewportWidth, height: 900 });
       const title = uniqueTitle(`E2E表示3種 理由 ${viewportWidth}`);
       await openDetail(page, title);
-      await page.getByRole("button", { name: "確認済みにする" }).click();
+      await confirmDocument(page);
       await openScreen(page, "判断の事例");
 
       const card = page
@@ -291,7 +301,7 @@ test.describe("document extraction", () => {
       await page.setViewportSize({ width: viewportWidth, height: 900 });
       const title = uniqueTitle(`E2E表示3種 判断者 ${viewportWidth}`);
       await openDetail(page, title);
-      await page.getByRole("button", { name: "確認済みにする" }).click();
+      await confirmDocument(page);
       await showConsultationResult(page, `${title}: 組織あり`);
 
       const card = page
@@ -308,7 +318,7 @@ test.describe("document extraction", () => {
       await page.setViewportSize({ width: viewportWidth, height: 900 });
       const title = uniqueTitle(`E2E表示3種 なし ${viewportWidth}`);
       await openDetail(page, title);
-      await page.getByRole("button", { name: "確認済みにする" }).click();
+      await confirmDocument(page);
       await showConsultationResult(page, `${title}: 判断者なし`);
 
       const card = page
@@ -326,7 +336,7 @@ test.describe("document extraction", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const title = uniqueTitle("E2E同名表示");
     await openDetail(page, title);
-    await page.getByRole("button", { name: "確認済みにする" }).click();
+    await confirmDocument(page);
     await showConsultationResult(page, `${title}: 同名`);
 
     const card = page
@@ -559,7 +569,7 @@ test.describe("document extraction", () => {
         response.request().method() === "PUT" &&
         /\/api\/documents\/[^/]+\/status$/.test(response.url()),
     );
-    await page.getByRole("button", { name: "確認済みにする" }).click();
+    await confirmDocument(page);
     expect((await confirmation).postDataJSON()).toEqual({
       status: "extracted",
     });
