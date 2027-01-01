@@ -27,50 +27,54 @@ const createRecorder = () => {
   const prepare = (sql: string) => {
     const statement: RecordedStatement = { sql, values: [] };
     statements.push(statement);
+    const bindValues = (...values: unknown[]) => {
+      statement.values = values;
+      const findRow = (): Record<string, unknown> | null => {
+        if (sql.includes("FROM organization WHERE tenant_id=? AND name=?")) {
+          const found = statements.find(
+            (item) =>
+              item.sql.startsWith("INSERT INTO organization") &&
+              item.values[1] === values[0] &&
+              item.values[2] === values[1],
+          );
+          return found
+            ? {
+                id: found.values[0],
+                tenant_id: found.values[1],
+                name: found.values[2],
+              }
+            : null;
+        }
+        if (
+          sql.includes("FROM judgment_criterion WHERE tenant_id=? AND name=?")
+        ) {
+          const found = statements.find(
+            (item) =>
+              item.sql.startsWith("INSERT INTO judgment_criterion") &&
+              item.values[1] === values[0] &&
+              item.values[2] === values[1],
+          );
+          return found
+            ? {
+                id: found.values[0],
+                tenant_id: found.values[1],
+                name: found.values[2],
+              }
+            : null;
+        }
+        return null;
+      };
+      const first = async <T = Record<string, unknown>>(): Promise<T | null> =>
+        findRow() as T | null;
+      return {
+        run: async () => ({ success: true }),
+        first,
+        all: async () => ({ results: [] }),
+        bind: (...nextValues: unknown[]) => bindValues(...nextValues),
+      };
+    };
     return {
-      bind: (...values: unknown[]) => {
-        statement.values = values;
-        const first = async () => {
-          if (sql.includes("FROM organization WHERE tenant_id=? AND name=?")) {
-            const found = statements.find(
-              (item) =>
-                item.sql.startsWith("INSERT INTO organization") &&
-                item.values[1] === values[0] &&
-                item.values[2] === values[1],
-            );
-            return found
-              ? {
-                  id: found.values[0],
-                  tenant_id: found.values[1],
-                  name: found.values[2],
-                }
-              : null;
-          }
-          if (
-            sql.includes("FROM judgment_criterion WHERE tenant_id=? AND name=?")
-          ) {
-            const found = statements.find(
-              (item) =>
-                item.sql.startsWith("INSERT INTO judgment_criterion") &&
-                item.values[1] === values[0] &&
-                item.values[2] === values[1],
-            );
-            return found
-              ? {
-                  id: found.values[0],
-                  tenant_id: found.values[1],
-                  name: found.values[2],
-                }
-              : null;
-          }
-          return null;
-        };
-        return {
-          run: async () => ({ success: true }),
-          first,
-          all: async () => ({ results: [] }),
-        };
-      },
+      bind: bindValues,
       run: async () => ({ success: true }),
       first: async () => null,
       all: async () => ({ results: [] }),
@@ -134,6 +138,34 @@ export const buildProvisionSql = async (
     documentExtraction: null,
     consultationMatching: null,
     googleLogin: null,
+    auditLogEntryRepository: {} as AppDependencies["auditLogEntryRepository"],
+    clock: {} as AppDependencies["clock"],
+    contactEmail: null,
+    errorNotificationRepository:
+      {} as AppDependencies["errorNotificationRepository"],
+    legalDocuments: {} as AppDependencies["legalDocuments"],
+    loginChallengeRepository: {} as AppDependencies["loginChallengeRepository"],
+    mail: null,
+    oidc: null,
+    oidcLoginAttemptRepository:
+      {} as AppDependencies["oidcLoginAttemptRepository"],
+    paidSaas: {} as AppDependencies["paidSaas"],
+    passwordResetRequestRepository:
+      {} as AppDependencies["passwordResetRequestRepository"],
+    payment: null,
+    secretCipher: null,
+    signupRequestRepository: {} as AppDependencies["signupRequestRepository"],
+    stripeWebhookEventRepository:
+      {} as AppDependencies["stripeWebhookEventRepository"],
+    tenantData: {} as AppDependencies["tenantData"],
+    tenantOidcConnectionRepository:
+      {} as AppDependencies["tenantOidcConnectionRepository"],
+    tenantSubscriptionRepository:
+      {} as AppDependencies["tenantSubscriptionRepository"],
+    tenantUsageRepository: {} as AppDependencies["tenantUsageRepository"],
+    termsAgreementRepository: {} as AppDependencies["termsAgreementRepository"],
+    tokenGenerator: {} as AppDependencies["tokenGenerator"],
+    userTotpFactorRepository: {} as AppDependencies["userTotpFactorRepository"],
   } satisfies AppDependencies;
   await bootstrapTenant(dependencies, {
     tenantId: input.tenantId,
