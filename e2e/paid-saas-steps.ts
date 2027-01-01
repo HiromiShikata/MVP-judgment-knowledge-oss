@@ -94,9 +94,6 @@ export async function boxOf(page: Page, selector: string) {
   return box ?? { x: 0, y: 0, width: 0, height: 0 };
 }
 
-// Checks the first card at both widths: no horizontal overflow, centred in the
-// viewport (within 2 px), inside its container, at least minTop px from the
-// top edge, and (when given) its first `below` element starts under its bottom.
 export async function expectCardLayoutAtBothWidths(
   page: Page,
   input: {
@@ -137,8 +134,6 @@ export async function expectCardLayoutAtBothWidths(
   if (original !== null) await page.setViewportSize(original);
 }
 
-// The page heading (h1) of the current page must have the same font size as
-// the heading of the dashboard. Returns to the current page afterwards.
 export async function expectTitleSizeMatchesDashboard(page: Page) {
   const headingSize = () =>
     page
@@ -153,9 +148,6 @@ export async function expectTitleSizeMatchesDashboard(page: Page) {
   await page.goBack();
 }
 
-// The title of a legal page must have the same font size as the dashboard
-// heading at both widths. Requires a signed-in session; returns to the legal
-// page afterwards.
 export async function expectLegalTitleSizeMatchesDashboardAtBothWidths(
   page: Page,
   legalPath: string,
@@ -185,9 +177,6 @@ export async function expectLegalTitleSizeMatchesDashboardAtBothWidths(
   if (original !== null) await page.setViewportSize(original);
 }
 
-// On a legal page, the gap from the title to the version line, and from the
-// version line to the block after it (the first article heading or paragraph),
-// is at least 12 px at both widths.
 export async function expectLegalTitleSpacingAtBothWidths(page: Page) {
   const original = page.viewportSize();
   const title = page.getByRole("heading", { level: 1 });
@@ -217,8 +206,6 @@ export async function expectLegalTitleSpacingAtBothWidths(page: Page) {
   if (original !== null) await page.setViewportSize(original);
 }
 
-// The title of the legal page fits on one line at 375 px: its box is no taller
-// than 1.5 times its line height (normal is taken as 1.3 times the font size).
 export async function expectLegalTitleOneLineAt375(page: Page) {
   const original = page.viewportSize();
   await page.setViewportSize({ width: 375, height: original?.height ?? 812 });
