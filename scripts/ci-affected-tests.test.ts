@@ -20,24 +20,29 @@ type TestRepository = {
 
 let baseRepository: TestRepository | undefined;
 
+function gitEnvironment(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  );
+}
+
+function runGit(cwd: string, args: string[]): string {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitEnvironment(),
+  }).trim();
+}
+
 function createBaseRepository(): TestRepository {
   const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-base-"));
-  execFileSync("git", ["init", "--quiet", "-b", "main"], { cwd: path });
-  execFileSync("git", ["config", "user.name", "Test Author"], {
-    cwd: path,
-  });
-  execFileSync("git", ["config", "user.email", "test@example.test"], {
-    cwd: path,
-  });
+  runGit(path, ["init", "--quiet", "-b", "main"]);
+  runGit(path, ["config", "user.name", "Test Author"]);
+  runGit(path, ["config", "user.email", "test@example.test"]);
   writeFileSync(join(path, "initial.txt"), "initial\n");
-  execFileSync("git", ["add", "initial.txt"], { cwd: path });
-  execFileSync("git", ["commit", "--quiet", "-m", "initial"], {
-    cwd: path,
-  });
-  const baseRef = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: path,
-    encoding: "utf8",
-  }).trim();
+  runGit(path, ["add", "initial.txt"]);
+  runGit(path, ["commit", "--quiet", "-m", "initial"]);
+  const baseRef = runGit(path, ["rev-parse", "HEAD"]);
   return { path, baseRef };
 }
 
@@ -63,10 +68,8 @@ function createRepository(changedFiles: string[]): TestRepository {
     writeFileSync(join(path, filePath), "changed\n");
   }
   if (changedFiles.length > 0) {
-    execFileSync("git", ["add", "."], { cwd: path });
-    execFileSync("git", ["commit", "--quiet", "-m", "changed"], {
-      cwd: path,
-    });
+    runGit(path, ["add", "."]);
+    runGit(path, ["commit", "--quiet", "-m", "changed"]);
   }
   return { path, baseRef: baseRepository.baseRef };
 }
@@ -80,7 +83,7 @@ function runScript(
   return spawnSync("bash", [scriptPath, mode, ...candidates], {
     cwd: repository.path,
     encoding: "utf8",
-    env: { ...process.env, CI_BASE_REF: baseRef },
+    env: { ...gitEnvironment(), CI_BASE_REF: baseRef },
   });
 }
 
@@ -171,29 +174,19 @@ describe("ci-affected-tests.sh", () => {
 
 describe("ci-affected-tests.sh run under a GIT_DIR from a git hook", () => {
   it("leaves the repository named by GIT_DIR unchanged", () => {
-    const disposablePath = mkdtempSync(join(tmpdir(), "ci-affected-tests-hook-"));
+    const disposablePath = mkdtempSync(
+      join(tmpdir(), "ci-affected-tests-hook-"),
+    );
     const gitDirectory = join(disposablePath, ".git");
-    const headOf = (cwd: string) =>
-      execFileSync("git", ["rev-parse", "HEAD"], {
-        cwd,
-        encoding: "utf8",
-      }).trim();
+    const headOf = (cwd: string) => runGit(cwd, ["rev-parse", "HEAD"]);
     const previousGitDir = process.env.GIT_DIR;
     try {
-      execFileSync("git", ["init", "--quiet", "-b", "main"], {
-        cwd: disposablePath,
-      });
-      execFileSync("git", ["config", "user.name", "Disposable Owner"], {
-        cwd: disposablePath,
-      });
-      execFileSync("git", ["config", "user.email", "owner@example.test"], {
-        cwd: disposablePath,
-      });
+      runGit(disposablePath, ["init", "--quiet", "-b", "main"]);
+      runGit(disposablePath, ["config", "user.name", "Disposable Owner"]);
+      runGit(disposablePath, ["config", "user.email", "owner@example.test"]);
       writeFileSync(join(disposablePath, "owned.txt"), "owned\n");
-      execFileSync("git", ["add", "owned.txt"], { cwd: disposablePath });
-      execFileSync("git", ["commit", "--quiet", "-m", "owned"], {
-        cwd: disposablePath,
-      });
+      runGit(disposablePath, ["add", "owned.txt"]);
+      runGit(disposablePath, ["commit", "--quiet", "-m", "owned"]);
       const configBefore = readFileSync(join(gitDirectory, "config"), "utf8");
       const headBefore = headOf(disposablePath);
 
