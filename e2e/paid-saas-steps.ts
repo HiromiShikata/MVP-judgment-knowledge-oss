@@ -151,7 +151,9 @@ export async function logIn(page: Page, email: string, password: string) {
 
 export async function logOut(page: Page) {
   await page.getByRole("button", { name: "ログアウト" }).click();
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ログイン", exact: true }),
+  ).toBeVisible();
 }
 
 export async function createRole(page: Page, name: string) {

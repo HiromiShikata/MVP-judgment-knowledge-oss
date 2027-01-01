@@ -72,7 +72,10 @@ test("g: the Owner builds a role and a user, and the user sees only what the rol
     password: memberPassword,
     roleName: "閲覧だけの担当",
   });
-  await expect(page.getByText(member)).toBeVisible();
+  await page.goto("/users?userStatus=invited");
+  await expect(
+    page.getByRole("button", { name: "閲覧 次郎", exact: true }),
+  ).toBeVisible();
   await capture(page, "g-user-created");
 
   await logOut(page);
@@ -297,7 +300,10 @@ test("k: the user limit is refused with a clear message and nothing is charged",
     password: memberPassword,
     roleName: "上限の担当",
   });
-  await expect(page.getByText(second)).toBeVisible();
+  await page.goto("/users?userStatus=invited");
+  await expect(
+    page.getByRole("button", { name: "上限 次郎", exact: true }),
+  ).toBeVisible();
 
   await page.goto("/users");
   await page.getByRole("button", { name: "発行", exact: true }).click();
@@ -337,10 +343,14 @@ test("k: the user limit is refused with a clear message and nothing is charged",
       new URL(response.url()).pathname === "/api/users" &&
       response.request().method() === "GET",
   );
-  await page.goto("/users");
+  await page.goto("/users?userStatus=invited");
   await listed;
-  await expect(page.getByText(second)).toBeVisible();
-  await expect(page.getByText(third)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "上限 次郎", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "上限 三郎", exact: true }),
+  ).toHaveCount(0);
 });
 
 const internalSsoIssuer = "https://sso.corp.internal";
