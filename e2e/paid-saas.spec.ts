@@ -215,7 +215,7 @@ test("a: sign-up from the mail link to the first business screen", async ({
     "1 か月ごとの契約で、解約するまで自動的に更新されます。",
   );
   await expect(fieldValue(page, "解約")).toContainText(
-    "契約の画面からいつでも解約できます。解約すると自動更新が止まり、支払い済みの期間の末まで使えます。",
+    "契約の画面の「支払いと契約を管理・解約」から、決済サービスの画面で解約できます。解約すると自動更新が止まり、支払い済みの期間の末まで使えます。",
   );
   await expect(fieldValue(page, "返金")).toHaveText(
     "支払い済みの料金の返金はありません。",
@@ -345,7 +345,9 @@ test("d: password reset by mail", async ({ page }) => {
   await signUpAccount(page, email, noShot);
   await page.goto("/account-security");
   await page.getByRole("button", { name: "ログアウト" }).click();
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ログイン", exact: true }),
+  ).toBeVisible();
   await page.goto("/password-reset");
   await page.getByLabel("メールアドレス").fill(email);
   await capture(page, "d-01-password-reset-request");
@@ -391,7 +393,9 @@ test("e: two-factor enrollment, logout, login with a code computed in the test",
   await capture(page, "e-02-recovery-codes");
   await page.getByRole("button", { name: "保存したので完了する" }).click();
   await page.getByRole("button", { name: "ログアウト" }).click();
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ログイン", exact: true }),
+  ).toBeVisible();
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByLabel("パスワード").fill(password);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
