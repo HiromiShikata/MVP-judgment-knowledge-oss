@@ -14,6 +14,9 @@ export class InMemoryConsultationAttachmentRepository
       ) ?? null
     );
   }
+  async listByTenant(tenantId: string) {
+    return this.values.filter((value) => value.tenantId === tenantId);
+  }
   async listByConsultation(tenantId: string, consultationId: string) {
     return this.values.filter(
       (value) =>

@@ -47,6 +47,15 @@ export class D1ConsultationAttachmentRepository
       .first<Record<string, unknown>>();
     return row ? map(row) : null;
   }
+  async listByTenant(tenantId: string) {
+    const rows = await this.database
+      .prepare(
+        "SELECT * FROM consultation_attachment WHERE tenant_id=? ORDER BY rowid",
+      )
+      .bind(tenantId)
+      .all<Record<string, unknown>>();
+    return rows.results.map(map);
+  }
   async listByConsultation(tenantId: string, consultationId: string) {
     const rows = await this.database
       .prepare(

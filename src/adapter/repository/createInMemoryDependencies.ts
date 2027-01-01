@@ -92,6 +92,7 @@ export const createInMemoryDependencies = (
     documents,
     judgmentCases: cases,
     consultations,
+    consultationAttachments: attachments,
   };
   const tenantData = new InMemoryTenantData(records);
   const passwordHasher = new InMemoryPasswordHasher();
