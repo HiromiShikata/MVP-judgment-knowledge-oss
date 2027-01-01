@@ -5,7 +5,6 @@ import { defineConfig, devices } from "@playwright/test";
 
 const persistDir =
   process.env.E2E_PERSIST_DIR ?? mkdtempSync(join(tmpdir(), "document-e2e-"));
-process.env.E2E_PERSIST_DIR = persistDir;
 process.env.AI_DAILY_EXTRACTION_LIMIT ??= "1000";
 
 const port = Number(process.env.E2E_PORT ?? "8799");
