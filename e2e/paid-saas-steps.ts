@@ -153,6 +153,95 @@ export async function expectTitleSizeMatchesDashboard(page: Page) {
   await page.goBack();
 }
 
+// The title of a legal page must have the same font size as the dashboard
+// heading at both widths. Requires a signed-in session; returns to the legal
+// page afterwards.
+export async function expectLegalTitleSizeMatchesDashboardAtBothWidths(
+  page: Page,
+  legalPath: string,
+) {
+  const original = page.viewportSize();
+  const headingSize = () =>
+    page
+      .getByRole("heading", { level: 1 })
+      .evaluate((element) => getComputedStyle(element).fontSize);
+  for (const width of screenshotWidths) {
+    await page.setViewportSize({
+      width,
+      height: original?.height ?? 800,
+    });
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "ダッシュボード" }),
+    ).toBeVisible();
+    const dashboardSize = await headingSize();
+    await page.goto(legalPath);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(
+      await headingSize(),
+      `${legalPath} title font size at ${width} px`,
+    ).toBe(dashboardSize);
+  }
+  if (original !== null) await page.setViewportSize(original);
+}
+
+// On a legal page, the gap from the title to the version line, and from the
+// version line to the block after it (the first article heading or paragraph),
+// is at least 12 px at both widths.
+export async function expectLegalTitleSpacingAtBothWidths(page: Page) {
+  const original = page.viewportSize();
+  const title = page.getByRole("heading", { level: 1 });
+  const version = page.locator(".legal-document > .muted");
+  const next = page.locator(".legal-document > .muted + *");
+  for (const width of screenshotWidths) {
+    await page.setViewportSize({
+      width,
+      height: original?.height ?? 800,
+    });
+    const titleBox = await title.boundingBox();
+    const versionBox = await version.first().boundingBox();
+    const nextBox = await next.first().boundingBox();
+    expect(titleBox, `no title box at ${width} px`).not.toBeNull();
+    expect(versionBox, `no version box at ${width} px`).not.toBeNull();
+    expect(nextBox, `no block after the version at ${width} px`).not.toBeNull();
+    if (titleBox === null || versionBox === null || nextBox === null) return;
+    expect(
+      versionBox.y - (titleBox.y + titleBox.height),
+      `gap from the title to the version line at ${width} px`,
+    ).toBeGreaterThanOrEqual(12);
+    expect(
+      nextBox.y - (versionBox.y + versionBox.height),
+      `gap from the version line to the next block at ${width} px`,
+    ).toBeGreaterThanOrEqual(12);
+  }
+  if (original !== null) await page.setViewportSize(original);
+}
+
+// The title of the legal page fits on one line at 375 px: its box is no taller
+// than 1.5 times its line height (normal is taken as 1.3 times the font size).
+export async function expectLegalTitleOneLineAt375(page: Page) {
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: original?.height ?? 812 });
+  const title = page.getByRole("heading", { level: 1 });
+  const box = await title.boundingBox();
+  expect(box, "no title box at 375 px").not.toBeNull();
+  const metrics = await title.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      fontSize: Number.parseFloat(style.fontSize),
+      lineHeight: style.lineHeight,
+    };
+  });
+  const lineHeight =
+    metrics.lineHeight === "normal"
+      ? metrics.fontSize * 1.3
+      : Number.parseFloat(metrics.lineHeight);
+  expect(box?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+    lineHeight * 1.5,
+  );
+  if (original !== null) await page.setViewportSize(original);
+}
+
 export async function signUpAccount(
   page: Page,
   input: { email: string; tenantName: string; userName: string },

@@ -5,6 +5,9 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   boxOf,
   expectCardLayoutAtBothWidths,
+  expectLegalTitleOneLineAt375,
+  expectLegalTitleSizeMatchesDashboardAtBothWidths,
+  expectLegalTitleSpacingAtBothWidths,
   expectTitleSizeMatchesDashboard,
   mailDir,
 } from "./paid-saas-steps";
@@ -196,10 +199,41 @@ test("0: the public legal texts show one title, numbered articles, and the comme
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await capture(page, `legal-${path.split("/").pop() ?? ""}`);
+    await expectLegalTitleSpacingAtBothWidths(page);
   }
   await expect(
     page.getByRole("heading", { name: "第1条（適用）" }),
   ).toBeVisible();
+  await page.goto("/legal/commercialTransactions");
+  await expectLegalTitleOneLineAt375(page);
+});
+
+test("0-login: the login page heads the product name and labels the single sign-on field", async ({
+  page,
+}) => {
+  const product = (await (
+    await page.request.get("/api/public/product")
+  ).json()) as { productName: string };
+  expect(product.productName).not.toBe("");
+  let releaseProduct = () => {};
+  const productHeld = new Promise<void>((resolve) => {
+    releaseProduct = resolve;
+  });
+  await page.route("**/api/public/product", async (route) => {
+    await productHeld;
+    await route.continue();
+  });
+  await page.goto("/login");
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toBeVisible();
+  await expect(heading).not.toHaveText("設計判断ライブラリ");
+  releaseProduct();
+  await expect(heading).toHaveText(product.productName);
+  await expect(heading).not.toHaveText("設計判断ライブラリ");
+  await expect(
+    page.getByLabel("会社のメールアドレス", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("会社のアカウントでログイン")).toHaveCount(0);
 });
 
 test("a: sign-up from the mail link to the first business screen", async ({
@@ -260,6 +294,20 @@ test("a: sign-up from the mail link to the first business screen", async ({
   await expect(page).toHaveURL(/\/usage$/);
   await expect(usageItem(page, "AI への相談")).toContainText("1 / 50 回");
   await capture(page, "10-usage-after-one-consultation");
+  for (const path of [
+    "/legal/termsOfService",
+    "/legal/privacyPolicy",
+    "/legal/commercialTransactions",
+  ]) {
+    await expectLegalTitleSizeMatchesDashboardAtBothWidths(page, path);
+  }
+  await page.goto("/users");
+  await expect(
+    page.getByRole("columnheader", { name: "氏名", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "Google アカウント" }),
+  ).toHaveCount(0);
 });
 
 test("b: declined card stops business screens and paying opens them again", async ({
