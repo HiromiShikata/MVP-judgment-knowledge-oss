@@ -32,44 +32,41 @@ npx wrangler dev --local --persist-to "$PERSIST_DIR" --port 8799
 
 `workers-ai` 選択時の `AI_DAILY_CONSULTATION_LIMIT` と `AI_DAILY_EXTRACTION_LIMIT` は、それぞれ相談マッチングと文書抽出の UTC 日単位の呼び出し回数です。未設定時はそれぞれ 100 回と 20 回を使用し、設定する場合は正の整数にします。Cloudflare の [Workers AI の料金ページ](https://developers.cloudflare.com/workers-ai/platform/pricing/) にある無料割り当ては 1 日 10,000 Neurons で、相談 1 回の実測値は約 30 Neurons でした。この上限は無料割り当て内に利用量を収めるためのものです。上限に達すると API は HTTP 429 と再開時刻（翌日の 09:00（日本時間））を返します。
 
-## 文書抽出の機能フラグ
+## Document extraction feature flag
 
-文書の画面の「判断を抽出」は機能フラグ `document_extraction` で制御します。`feature_flag` テーブルに行がない、または `enabled` が 0 の間は無効で、抽出の API は 404 を返します。フラグは D1 の行で切り替えるため、コードのデプロイとは別に変更します。
+The "extract judgments" action on the document screen is controlled by the feature flag `document_extraction`. While the `feature_flag` table has no row for it or its `enabled` value is 0, the feature is off and the extraction API returns 404. The flag is changed with a row in D1, separately from code deployment.
 
-有効にするには、対象の D1 に次を実行します。`D1_DATABASE_NAME` には、対象環境のデプロイ構成で D1 データベースに付けた `database_name` を設定してから実行します（リポジトリ既定の `wrangler.toml` では `mvp-judgment-knowledge` です）。
+To enable it, run the following against the target environment. Set `D1_DATABASE_NAME` to the `database_name` of that environment's D1 database, and set `REMOTE_CONFIG_PATH` to the Wrangler config rendered for that environment. The repository default `wrangler.toml` uses `mvp-judgment-knowledge`.
 
 ```sh
-npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --config "$CONFIG_PATH" --command "INSERT INTO feature_flag (name, enabled) VALUES ('document_extraction', 1) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled"
+npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --config "$REMOTE_CONFIG_PATH" --command "INSERT INTO feature_flag (name, enabled) VALUES ('document_extraction', 1) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled"
 ```
 
-無効にするには `enabled` を 0 にして同じ `INSERT` を実行します。
+To disable it, set `enabled` to 0 and run the same `INSERT`.
 
-- `--remote` は Cloudflare 上の D1 を変更します。打ち合わせ環境で有効にするときは、その環境の D1 に対して実行します。
-- ローカルの開発環境と E2E では `--remote` を `--local --persist-to "$PERSIST_DIR"` に置き換えます。E2E は `e2e/feature-flags.ts` でこの行を投入します。
+- `--remote` changes the D1 database on Cloudflare. Run it only against the environment you mean to change.
+- For local development and E2E, replace `--remote --config "$REMOTE_CONFIG_PATH"` with `--local --config "$CONFIG_PATH" --persist-to "$PERSIST_DIR"`. E2E inserts this row in `e2e/feature-flags.ts`.
 
 Deploy in this order. Publish the Worker only after the steps below are done.
 
 1. Confirm that `0005_ai_usage.sql` is already applied to the target D1.
 2. Apply the following three migrations to the target D1 in this order:
 
-   - `0006_extraction_started_at.sql`: `document` テーブルに抽出開始時刻を追加します。
-
-   - `0007_feature_flags.sql`: `feature_flag` テーブル（`name`、`enabled`）を作成します。`GET /api/session` は毎回このテーブルを読みます。
-   - `0008_document_registrant.sql`: `document` テーブルに `registered_by_user_id` と `registered_by_superadmin` の 2 列を追加します。文書の取得と登録・更新はこの 2 列を読み書きします。
+   - `0006_extraction_started_at.sql`: adds the extraction start time to the `document` table.
+   - `0007_feature_flags.sql`: creates the `feature_flag` table (`name`, `enabled`). `GET /api/session` reads this table on every request.
+   - `0008_document_registrant.sql`: adds `registered_by_user_id` and `registered_by_superadmin` to the `document` table. Document reads and writes use these two columns.
 
 3. Before publishing the Worker, confirm that the `feature_flag` table exists in the target D1. Without it, `GET /api/session` returns 500 and no one can sign in:
 
    ```sh
-   npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'feature_flag'"
+   npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --config "$REMOTE_CONFIG_PATH" --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'feature_flag'"
    ```
 
    Continue only when the result lists `feature_flag`.
 
 4. Publish the Worker with `wrangler deploy`.
 
-This repository has no automatic deployment workflow. Deploy only with the steps above.
-
-適用前のスキーマのままこのコードをデプロイすると、`GET /api/session` と文書の API が失敗します。
+This repository has no automatic deployment workflow. Deploy only with the steps above. Deploying this code before the schema above is applied makes `GET /api/session` and the document API fail.
 
 ## E2E 検証
 
@@ -117,6 +114,8 @@ pnpm provision:d1 --target local --config "$CONFIG_PATH" --database "$D1_DATABAS
 ```
 
 Provisioning creates one organization, attaches the SuperAdmin, the Owner and a member to it, and makes it visible to them. The organization name is set with `--organization-name`.
+
+`provision:d1` checks every required option and all three passwords before it changes the database. When one is missing or a password is shorter than 12 characters, it stops with an error and creates no table or record.
 
 Remote provisioning, resource creation and the real deploy are for the operator only; do not run them as part of local verification. The Anthropic alternative uses `CONSULTATION_MATCHER=anthropic` and an interactively entered `ANTHROPIC_API_KEY` secret; the secret is never written to a file.
 
@@ -184,7 +183,10 @@ python3 -c 'import json, os; print(json.dumps({"email": "owner@example.test", "p
 python3 -c 'import json, os; print(json.dumps({"email": "member@example.test", "password": os.environ["PROVISION_MEMBER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/member.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (member) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
 unset PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
 curl -sS -b "$JAR_DIR/owner.txt" "$WORKER_URL/api/judgment-cases" | jq '.items | length' # 200, 24 items
+rm -f "$JAR_DIR/admin.txt" "$JAR_DIR/owner.txt" "$JAR_DIR/member.txt"
 ```
+
+The saved login cookies are deleted right after the check.
 
 ### 3. verification
 
@@ -192,7 +194,7 @@ curl -sS -b "$JAR_DIR/owner.txt" "$WORKER_URL/api/judgment-cases" | jq '.items |
 JAR_DIR="$PERSIST_DIR/jars"
 mkdir -p "$JAR_DIR"
 pnpm build
-npx wrangler dev --local --persist-to "$PERSIST_DIR" --config "$CONFIG_PATH" --port 8799 > "$PWD/.tmp/wrangler-dev.log" 2>&1 &
+setsid npx wrangler dev --local --persist-to "$PERSIST_DIR" --config "$CONFIG_PATH" --port 8799 > "$PWD/.tmp/wrangler-dev.log" 2>&1 &
 echo $! > "$PWD/.tmp/wrangler-dev.pid"
 ```
 
@@ -215,7 +217,10 @@ curl -sS -b "$JAR_DIR/member.txt" -o /dev/null -w 'GET /api/users HTTP %{http_co
 curl -sS -b "$JAR_DIR/member.txt" -H 'content-type: application/json' -d '{"name":"Example Tenant","ownerEmail":"owner@example.test","ownerName":"Owner"}' -o /dev/null -w 'POST /api/tenants HTTP %{http_code}\n' http://localhost:8799/api/tenants # 403
 curl -sS -b "$JAR_DIR/admin.txt" -o /dev/null -w 'GET /api/tenants HTTP %{http_code}\n' http://localhost:8799/api/tenants # 200
 curl -sS -b "$JAR_DIR/owner.txt" -o /dev/null -w 'GET /api/users HTTP %{http_code}\n' http://localhost:8799/api/users # 200
-kill "$(cat "$PWD/.tmp/wrangler-dev.pid")"
+# npx starts wrangler and workerd as its children; stop the whole process group, not only npx.
+printf '%%PDF-1.4\n%%%%EOF\n' > "$PERSIST_DIR/example.pdf"
+curl -sS -b "$JAR_DIR/owner.txt" -F 'title=Example document' -F "file=@$PERSIST_DIR/example.pdf;type=application/pdf" -o /dev/null -w 'POST /api/documents HTTP %{http_code}\n' http://localhost:8799/api/documents # 201
+kill -- -"$(cat "$PWD/.tmp/wrangler-dev.pid")"
 ```
 
 `GET /api/judgment-cases` returns an object whose cases are in `items`, so the count check uses `.items | length`.
@@ -224,10 +229,11 @@ kill "$(cat "$PWD/.tmp/wrangler-dev.pid")"
 
 This removes consultations and their attachments with R2 objects; recorded judgment cases with their deciders and criteria links; recorded (non-seed) criteria; registered (non-seed) documents with their uploaded files and R2 objects. Seed cases, seed criteria, seed deciders and seed documents are kept.
 
-First list the counts and object keys without changing anything, then execute the deletion.
+Before listing, the local check adds one consultation row with SQL, so the deletion has a consultation to remove. The document registered in step 3 is removed as well. First list the counts and object keys without changing anything, then execute the deletion.
 
 ```sh
 R2_PREVIEW_BUCKET_NAME='example-documents-preview'
+npx wrangler d1 execute "$D1_DATABASE_NAME" --local --config "$CONFIG_PATH" --persist-to "$PERSIST_DIR" --command "INSERT INTO consultation (id, tenant_id, situation) VALUES ('example-consultation', 'sample', 'Example situation')"
 pnpm teardown:records --target local --config "$CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_PREVIEW_BUCKET_NAME" --persist-to "$PERSIST_DIR" --tenant-id sample --organization-name 'Example Organization'
 pnpm teardown:records --target local --config "$CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_PREVIEW_BUCKET_NAME" --persist-to "$PERSIST_DIR" --tenant-id sample --organization-name 'Example Organization' --execute
 ```
@@ -243,6 +249,17 @@ pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database 
 ```
 
 Records created after provisioning and organizations outside the seed and provisioned organization are deleted, together with their links to users, whether they were created through the API, on screen, by CSV import or by extraction. Users not created by provisioning are deleted with their links, and roles not created by provisioning are deleted unless a kept user still holds them. Login sessions are deleted only for users of this tenant and for users without a tenant; sessions of users of other tenants are kept, because one database can hold several tenants. The dry run without `--execute` lists, for each table, the number of rows that `--execute` removes. The three provisioned users (SuperAdmin, Owner and member) are kept with their current names, passwords and roles, as they are at teardown time, so a role the Owner assigned to one of them is kept; teardown does not reset any password. Their links to kept organizations are kept.
+
+After `teardown:records --execute`, the database keeps and removes the following:
+
+| Target | After `--execute` |
+| ------ | ----------------- |
+| The names, passwords and roles of the three provisioned users | Kept as they are at teardown time |
+| Roles held by one of the three provisioned users | Kept |
+| Users added after provisioning, and roles that none of the kept users hold | Deleted |
+| Login rows | All deleted |
+| Organizations outside the seed and provisioned organization, and their links | Deleted |
+| Consultations, judgments, attachments and documents added during the session | Deleted |
 
 ### 5. delete everything
 
@@ -274,11 +291,11 @@ npx wrangler delete --config "$REMOTE_CONFIG_PATH"
 Then run the remote records teardown of step 4 with `--execute`, and continue with:
 
 ```sh
-npx wrangler r2 bucket delete "$R2_BUCKET_NAME"
-npx wrangler r2 bucket delete "$R2_PREVIEW_BUCKET_NAME"
-npx wrangler d1 delete "$D1_DATABASE_NAME"
-npx wrangler d1 list
-npx wrangler r2 bucket list
+npx wrangler r2 bucket delete "$R2_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
+npx wrangler r2 bucket delete "$R2_PREVIEW_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
+npx wrangler d1 delete "$D1_DATABASE_NAME" --config "$REMOTE_CONFIG_PATH"
+npx wrangler d1 list --config "$REMOTE_CONFIG_PATH"
+npx wrangler r2 bucket list --config "$REMOTE_CONFIG_PATH"
 npx wrangler deployments list --config "$REMOTE_CONFIG_PATH"
 ```
 
