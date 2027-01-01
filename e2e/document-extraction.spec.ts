@@ -354,9 +354,11 @@ test.describe("document extraction", () => {
     }) => {
       await page.setViewportSize({ width: viewportWidth, height: 900 });
       const titles = [
-        "E2Elongunbrokendocumentname123".repeat(3),
-        "資料名を折り返すための長い日本語の資料名を空白なしで登録して画面内に表示できることを確認します".repeat(
-          2,
+        uniqueTitle("E2Elongunbrokendocumentname123".repeat(3)),
+        uniqueTitle(
+          "資料名を折り返すための長い日本語の資料名を空白なしで登録して画面内に表示できることを確認します".repeat(
+            2,
+          ),
         ),
       ];
       for (const title of titles) {
