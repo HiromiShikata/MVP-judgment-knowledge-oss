@@ -16,4 +16,18 @@ describe("createD1Dependencies", () => {
       Pbkdf2PasswordHasher,
     );
   });
+
+  it("passes CONTACT_EMAIL as the contact address without the surrounding spaces", () => {
+    expect(
+      createD1Dependencies({ ...env, CONTACT_EMAIL: " support@example.test " })
+        .contactEmail,
+    ).toBe("support@example.test");
+  });
+
+  it("passes no contact address when CONTACT_EMAIL is blank or missing", () => {
+    expect(
+      createD1Dependencies({ ...env, CONTACT_EMAIL: "  " }).contactEmail,
+    ).toBeNull();
+    expect(createD1Dependencies(env).contactEmail).toBeNull();
+  });
 });
