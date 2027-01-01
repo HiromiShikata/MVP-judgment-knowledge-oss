@@ -44,10 +44,16 @@ const validCsvOfSize = (size: number) => {
   const firstRows = "1\n2\n";
   const remaining =
     size - new TextEncoder().encode(header + firstRows).byteLength;
-  const rows =
-    remaining % 2 === 0
-      ? "1\n".repeat(remaining / 2)
-      : `10\n${"1\n".repeat((remaining - 3) / 2)}`;
+  const rowBytes = 1000;
+  let count = Math.floor(remaining / rowBytes);
+  let lastRowBytes = remaining - count * rowBytes;
+  if (lastRowBytes === 1) {
+    count -= 1;
+    lastRowBytes += rowBytes;
+  }
+  const longRow = `${"1".repeat(rowBytes - 1)}\n`;
+  const lastRow = lastRowBytes === 0 ? "" : `${"1".repeat(lastRowBytes - 1)}\n`;
+  const rows = lastRow + longRow.repeat(count);
   return new TextEncoder().encode(header + firstRows + rows);
 };
 
@@ -331,7 +337,7 @@ describe("consultation attachment REST API", () => {
     expect(await expectNonEmptyError(response)).toMatch(/1|MiB/);
   });
 
-  it("rejects more than five files and more than 20 MiB in total", async () => {
+  it("rejects more than five files in one request", async () => {
     const fixture = await createConsultationUser(
       `limits-${crypto.randomUUID()}@example.com`,
     );
@@ -355,6 +361,12 @@ describe("consultation attachment REST API", () => {
       })),
     );
     expect(six.status).toBe(400);
+  });
+
+  it("rejects more than 20 MiB in total", async () => {
+    const fixture = await createConsultationUser(
+      `limits-${crypto.randomUUID()}@example.com`,
+    );
     const four = await multipart(
       fixture.app,
       fixture.userCookie,
