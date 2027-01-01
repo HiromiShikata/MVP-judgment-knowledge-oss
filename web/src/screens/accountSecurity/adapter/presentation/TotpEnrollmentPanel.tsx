@@ -1,6 +1,7 @@
 import { type FormEvent, useId } from "react";
 import { Button, Card, Input } from "../../../../adapter/presentation/ui";
 import type { TotpEnrollment } from "../../domain/accountSecurity";
+import { totpQrDataUrl } from "./totpQrDataUrl";
 
 export function TotpEnrollmentPanel({
   enrollment,
@@ -13,8 +14,15 @@ export function TotpEnrollmentPanel({
 }) {
   const codeId = useId();
   return (
-    <Card>
+    <Card className="totp-enrollment">
       <h2>認証アプリの登録</h2>
+      <img
+        className="totp-qr"
+        src={totpQrDataUrl(enrollment.otpauthUrl)}
+        alt="認証アプリで読み取る QR コード"
+        width={200}
+        height={200}
+      />
       <dl>
         <dt>秘密鍵</dt>
         <dd>
@@ -51,7 +59,9 @@ export function TotpEnrollmentPanel({
             required
           />
         </label>
-        <Button type="submit">登録を完了する</Button>
+        <Button type="submit" className="primary">
+          登録を完了する
+        </Button>
       </form>
     </Card>
   );
