@@ -14,6 +14,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -59,6 +60,7 @@ import {
   redirectUnauthorized,
   useAttachmentRows,
 } from "./adapter/repository/useApi";
+import { apiResultReducer, initialApiResultState } from "./shared/apiResult";
 import { safeNextPath } from "./shared/loginPath";
 
 type ApiResult<T> = {
@@ -68,49 +70,47 @@ type ApiResult<T> = {
   reload: () => void;
 };
 function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
-  const [data, setData] = useState(fallback);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [state, dispatch] = useReducer(
+    apiResultReducer<T>,
+    initialApiResultState(fallback, path !== null),
+  );
+  const sequence = useRef(0);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     if (path === null) {
-      setData(fallback);
-      setLoading(false);
-      setError(null);
+      dispatch({ type: "reset", data: fallback });
       return;
     }
-    let active = true;
-    setLoading(true);
+    sequence.current += 1;
+    const current = sequence.current;
+    dispatch({ type: "requested", path, sequence: current });
     fetch(path)
       .then(async (response) => {
-        if (redirectUnauthorized(response.status)) return;
+        if (redirectUnauthorized(response.status)) {
+          dispatch({ type: "abandoned", path, sequence: current });
+          return;
+        }
         const body = (await response.json().catch(() => ({}))) as {
           error?: string;
         } & T;
         if (!response.ok)
           throw new Error(body.error ?? "読み込みに失敗しました");
-        if (active) {
-          setData(body);
-          setError(null);
-        }
+        dispatch({ type: "succeeded", path, sequence: current, data: body });
       })
       .catch((reason: unknown) => {
-        if (active)
-          setError(
+        dispatch({
+          type: "failed",
+          path,
+          sequence: current,
+          message:
             reason instanceof Error ? reason.message : "読み込みに失敗しました",
-          );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        });
       });
-    return () => {
-      active = false;
-    };
   }, [path, version]);
   return {
-    data,
-    loading,
-    error,
+    data: state.data,
+    loading: state.loading,
+    error: state.error,
     reload: () => setVersion((value) => value + 1),
   };
 }
