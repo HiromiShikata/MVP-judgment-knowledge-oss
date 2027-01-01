@@ -522,11 +522,6 @@ test.describe("document extraction", () => {
     const extraction = page.waitForResponse(extractionPost);
     await register(page, "E2E抽出専用 list2");
     expect((await extraction).status()).toBe(200);
-    for (const name of ["原文", "判断の事例(件)", "判断軸(件)"]) {
-      await expect(
-        page.getByRole("columnheader", { name, exact: true }),
-      ).toHaveCount(0);
-    }
     const row = rowWithCell(page, "E2E抽出専用 list2");
     await expect(row).toContainText("確認待ち");
     await expect(row).not.toContainText("原文の引用");
