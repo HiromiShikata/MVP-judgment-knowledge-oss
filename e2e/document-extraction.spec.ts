@@ -113,6 +113,31 @@ async function expectNoticeFitsCell(notice: Locator) {
 }
 
 test.describe("document extraction", () => {
+  for (const viewportWidth of [400, 1280]) {
+    test(`no judgment guidance and retry button stay inside ${viewportWidth}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: viewportWidth, height: 900 });
+      await openDetail(page, `E2E判断なし ${viewportWidth}px`);
+      const guidance = page.getByText("資料から判断を取り出せませんでした。", {
+        exact: false,
+      });
+      const retry = page.getByRole("button", { name: "再度抽出" });
+      await expect(guidance).toBeVisible();
+      await expect(retry).toBeVisible();
+      await page.screenshot({
+        path: test.info().outputPath(`no-judgment-${viewportWidth}.png`),
+        fullPage: true,
+      });
+      for (const element of [guidance, retry]) {
+        const box = await element.boundingBox();
+        assert.ok(box);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewportWidth);
+      }
+    });
+  }
+
   test("no judgment from the document shows the retry guidance and no confirm button", async ({
     page,
   }) => {
