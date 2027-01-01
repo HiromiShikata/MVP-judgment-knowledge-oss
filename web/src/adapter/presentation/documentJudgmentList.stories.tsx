@@ -44,3 +44,7 @@ export const Extracted: StoryObj<typeof meta> = { args: { canConfirm: false } };
 export const EmptyReview: StoryObj<typeof meta> = {
   args: { judgments: [], onRetry: () => {} },
 };
+
+export const RetryWithJudgments: StoryObj<typeof meta> = {
+  args: { onRetry: () => {} },
+};

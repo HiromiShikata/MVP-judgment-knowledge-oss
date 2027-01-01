@@ -68,9 +68,13 @@ export function DocumentJudgmentList({
       ))}
       {onRetry && canExtract && (
         <div>
-          <p>
-            資料から判断を取り出せませんでした。もう一度抽出するか、判断が書かれた別の資料を登録してください。
-          </p>
+          {judgments.length === 0 && (
+            <p>
+              資料から判断を取り出せませんでした。文字が画像になっている PDF
+              と、書体を埋め込んでいない PDF は読み取れません。書体を埋め込んだ
+              PDF か、判断が書かれた Web ページの URL を登録してください。
+            </p>
+          )}
           <Button onClick={onRetry}>再度抽出</Button>
         </div>
       )}
