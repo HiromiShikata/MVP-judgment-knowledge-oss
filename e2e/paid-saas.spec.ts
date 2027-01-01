@@ -101,7 +101,9 @@ async function askOneConsultation(page: Page, situation: string) {
   await page.getByRole("textbox", { name: "状況" }).fill(situation);
   await page.getByRole("button", { name: "相談する" }).click();
   await expect(page).toHaveURL(/\/consultations\/(?!new$)[^/]+$/);
-  await expect(page.getByRole("heading", { name: "相談の回答" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "状況", exact: true }),
+  ).toBeVisible();
 }
 
 async function capture(page: Page, name: string) {
@@ -309,7 +311,9 @@ test("b: declined card stops business screens and paying opens them again", asyn
   await page.getByRole("textbox", { name: "状況" }).fill(situation);
   await page.getByRole("button", { name: "相談する" }).click();
   await expect(page).toHaveURL(/\/consultations\/(?!new$)[^/]+$/);
-  await expect(page.getByRole("heading", { name: "相談の回答" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "状況", exact: true }),
+  ).toBeVisible();
   await expect(page.locator("p").filter({ hasText: situation })).toBeVisible();
   await capture(page, "b-06-consultation-after-payment");
 });
