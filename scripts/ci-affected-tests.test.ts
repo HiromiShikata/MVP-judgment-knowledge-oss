@@ -1,8 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const scriptPath = resolve("scripts/ci-affected-tests.sh");
 
@@ -11,8 +17,10 @@ type TestRepository = {
   baseRef: string;
 };
 
-function createRepository(changedFiles: string[]): TestRepository {
-  const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-"));
+let baseRepository: TestRepository | undefined;
+
+beforeAll(() => {
+  const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-base-"));
   execFileSync("git", ["init", "--quiet", "-b", "main"], { cwd: path });
   execFileSync("git", ["config", "user.name", "Test Author"], {
     cwd: path,
@@ -29,6 +37,21 @@ function createRepository(changedFiles: string[]): TestRepository {
     cwd: path,
     encoding: "utf8",
   }).trim();
+  baseRepository = { path, baseRef };
+});
+
+afterAll(() => {
+  if (baseRepository !== undefined) {
+    rmSync(baseRepository.path, { recursive: true, force: true });
+  }
+});
+
+function createRepository(changedFiles: string[]): TestRepository {
+  if (baseRepository === undefined) {
+    throw new Error("base repository was not created");
+  }
+  const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-"));
+  cpSync(baseRepository.path, path, { recursive: true });
   for (const filePath of changedFiles) {
     const fileDirectory = join(path, filePath, "..");
     mkdirSync(fileDirectory, { recursive: true });
@@ -40,7 +63,7 @@ function createRepository(changedFiles: string[]): TestRepository {
       cwd: path,
     });
   }
-  return { path, baseRef };
+  return { path, baseRef: baseRepository.baseRef };
 }
 
 function runScript(
