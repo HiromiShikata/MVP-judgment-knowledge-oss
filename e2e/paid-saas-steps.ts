@@ -161,6 +161,7 @@ export async function createRole(page: Page, name: string) {
       new URL(response.url()).pathname === "/api/roles" &&
       response.request().method() === "POST",
   );
+  await page.getByRole("button", { name: "ロールを作成" }).click();
   await page.getByLabel("ロール名").fill(name);
   await page.getByRole("button", { name: "作成", exact: true }).click();
   expect((await created).ok()).toBeTruthy();
