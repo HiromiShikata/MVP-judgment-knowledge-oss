@@ -172,8 +172,8 @@ mkdir -p "$JAR_DIR"
 python3 -c 'import json, os; print(json.dumps({"email": "admin@example.test", "password": os.environ["PROVISION_SUPER_ADMIN_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/admin.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (admin) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
 python3 -c 'import json, os; print(json.dumps({"email": "owner@example.test", "password": os.environ["PROVISION_OWNER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/owner.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (owner) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
 python3 -c 'import json, os; print(json.dumps({"email": "member@example.test", "password": os.environ["PROVISION_MEMBER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/member.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (member) HTTP %{http_code}\n' "$WORKER_URL/api/session" # 200
-curl -sS -b "$JAR_DIR/owner.txt" "$WORKER_URL/api/judgment-cases" | jq '.items | length' # 200, 24 items
 unset PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
+curl -sS -b "$JAR_DIR/owner.txt" "$WORKER_URL/api/judgment-cases" | jq '.items | length' # 200, 24 items
 ```
 
 ### 3. verification
@@ -195,9 +195,10 @@ export PROVISION_SUPER_ADMIN_PASSWORD='example-super-admin-password-1234'
 export PROVISION_OWNER_PASSWORD='example-owner-password-1234'
 export PROVISION_MEMBER_PASSWORD='example-member-password-1234'
 mkdir -p "$JAR_DIR"
-curl -sS -c "$JAR_DIR/admin.txt" -H 'content-type: application/json' -d "{\"email\":\"admin@example.test\",\"password\":\"$PROVISION_SUPER_ADMIN_PASSWORD\"}" -o /dev/null -w 'POST /api/session (admin) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
-curl -sS -c "$JAR_DIR/owner.txt" -H 'content-type: application/json' -d "{\"email\":\"owner@example.test\",\"password\":\"$PROVISION_OWNER_PASSWORD\"}" -o /dev/null -w 'POST /api/session (owner) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
-curl -sS -c "$JAR_DIR/member.txt" -H 'content-type: application/json' -d "{\"email\":\"member@example.test\",\"password\":\"$PROVISION_MEMBER_PASSWORD\"}" -o /dev/null -w 'POST /api/session (member) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
+python3 -c 'import json, os; print(json.dumps({"email": "admin@example.test", "password": os.environ["PROVISION_SUPER_ADMIN_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/admin.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (admin) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
+python3 -c 'import json, os; print(json.dumps({"email": "owner@example.test", "password": os.environ["PROVISION_OWNER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/owner.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (owner) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
+python3 -c 'import json, os; print(json.dumps({"email": "member@example.test", "password": os.environ["PROVISION_MEMBER_PASSWORD"]}))' | curl -sS -c "$JAR_DIR/member.txt" -H 'content-type: application/json' --data-binary @- -o /dev/null -w 'POST /api/session (member) HTTP %{http_code}\n' http://localhost:8799/api/session # 200
+unset PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
 curl -sS -b "$JAR_DIR/owner.txt" http://localhost:8799/api/judgment-cases | jq '.items | length' # 24
 curl -sS -b "$JAR_DIR/member.txt" -o /dev/null -w 'GET /api/judgment-cases HTTP %{http_code}\n' http://localhost:8799/api/judgment-cases # 200
 curl -sS -b "$JAR_DIR/member.txt" -o /dev/null -w 'GET /api/users HTTP %{http_code}\n' http://localhost:8799/api/users # 403
@@ -249,7 +250,7 @@ test ! -e "$PWD/.tmp"
 
 #### Remote teardown (operator only)
 
-These commands delete only the Worker, the R2 bucket and the D1 database identified by the given names. Run the remote records teardown of step 4 first, because it needs the database. Do not run them during local verification.
+These commands delete only the Worker, the R2 bucket and the D1 database identified by the given names. Delete the Worker first, so that no request can write while the records are removed. Then run the remote records teardown of step 4 with `--execute`, because it needs the database, and only after it finishes delete the R2 bucket and the D1 database. Do not run them during local verification.
 
 ```sh
 REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
@@ -257,6 +258,11 @@ D1_DATABASE_NAME='example-db-remote'
 R2_BUCKET_NAME='example-documents-remote'
 WORKER_NAME='example-worker-remote'
 npx wrangler delete --config "$REMOTE_CONFIG_PATH"
+```
+
+Then run the remote records teardown of step 4 with `--execute`, and continue with:
+
+```sh
 npx wrangler r2 bucket delete "$R2_BUCKET_NAME"
 npx wrangler d1 delete "$D1_DATABASE_NAME"
 npx wrangler d1 list
