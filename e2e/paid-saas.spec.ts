@@ -98,7 +98,7 @@ const usageItem = (page: Page, label: string) =>
 async function askOneConsultation(page: Page, situation: string) {
   await page.getByRole("link", { name: "相談", exact: true }).click();
   await expect(page).toHaveURL(/\/consultations\/new$/);
-  await page.getByLabel("状況").fill(situation);
+  await page.getByRole("textbox", { name: "状況" }).fill(situation);
   await page.getByRole("button", { name: "相談する" }).click();
   await expect(page).toHaveURL(/\/consultations\/(?!new$)[^/]+$/);
   await expect(page.getByRole("heading", { name: "相談の回答" })).toBeVisible();
@@ -269,7 +269,7 @@ test("b: declined card stops business screens and paying opens them again", asyn
   await capture(page, "b-01-contract-payment-failed");
   await page.getByRole("link", { name: "相談", exact: true }).click();
   await expect(page).toHaveURL(/\/consultations\/new$/);
-  await page.getByLabel("状況").fill(situation);
+  await page.getByRole("textbox", { name: "状況" }).fill(situation);
   await page.getByRole("button", { name: "相談する" }).click();
   const refusal = page.getByRole("alert").filter({
     hasText:
@@ -306,7 +306,7 @@ test("b: declined card stops business screens and paying opens them again", asyn
   await expect(notice).toHaveCount(0);
   await page.getByRole("link", { name: "相談", exact: true }).click();
   await expect(page).toHaveURL(/\/consultations\/new$/);
-  await page.getByLabel("状況").fill(situation);
+  await page.getByRole("textbox", { name: "状況" }).fill(situation);
   await page.getByRole("button", { name: "相談する" }).click();
   await expect(page).toHaveURL(/\/consultations\/(?!new$)[^/]+$/);
   await expect(page.getByRole("heading", { name: "相談の回答" })).toBeVisible();
