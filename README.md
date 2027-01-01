@@ -245,7 +245,7 @@ REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
 D1_DATABASE_NAME='example-db-remote'
 R2_BUCKET_NAME='example-documents-remote'
 pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization'
-pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization' --execute
+pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization' --execute --confirm-database "$D1_DATABASE_NAME" --confirm-tenant-id sample
 ```
 
 Records created after provisioning and organizations outside the seed and provisioned organization are deleted, together with their links to users, whether they were created through the API, on screen, by CSV import or by extraction. Users not created by provisioning are deleted with their links, and roles not created by provisioning are deleted unless a kept user still holds them. Login sessions are deleted only for users of this tenant and for users without a tenant; sessions of users of other tenants are kept, because one database can hold several tenants. The dry run without `--execute` lists, for each table, the number of rows that `--execute` removes. The three provisioned users (SuperAdmin, Owner and member) are kept with their current names, passwords and roles, as they are at teardown time, so a role the Owner assigned to one of them is kept; teardown does not reset any password. Their links to kept organizations are kept.
@@ -257,7 +257,8 @@ After `teardown:records --execute`, the database keeps and removes the following
 | The names, passwords and roles of the three provisioned users | Kept as they are at teardown time |
 | Roles held by one of the three provisioned users | Kept |
 | Users added after provisioning, and roles that none of the kept users hold | Deleted |
-| Login rows | All deleted |
+| Login rows of this tenant's users and of users without a tenant | Deleted |
+| Login rows of users of other tenants | Kept |
 | Organizations outside the seed and provisioned organization, and their links | Deleted |
 | Consultations, judgments, attachments and documents added during the session | Deleted |
 
@@ -288,12 +289,17 @@ WORKER_NAME='example-worker-remote'
 npx wrangler delete --config "$REMOTE_CONFIG_PATH"
 ```
 
-Then run the remote records teardown of step 4 with `--execute`, and continue with:
+After the remote records teardown of step 4 with `--execute` finishes, run the deletions below.
+
+Deleting the R2 buckets and the D1 database cannot be undone, and deleting the D1 database removes the data of every tenant in it. Run these commands only after the owner has approved the deletion of this environment. Each delete runs only when its `CONFIRM_*` variable holds the exact resource name, so a name that does not match deletes nothing.
 
 ```sh
-npx wrangler r2 bucket delete "$R2_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
-npx wrangler r2 bucket delete "$R2_PREVIEW_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
-npx wrangler d1 delete "$D1_DATABASE_NAME" --config "$REMOTE_CONFIG_PATH"
+CONFIRM_R2_BUCKET='example-documents-remote'
+CONFIRM_R2_PREVIEW_BUCKET='example-documents-preview-remote'
+CONFIRM_D1_DATABASE='example-db-remote'
+test "$CONFIRM_R2_BUCKET" = "$R2_BUCKET_NAME" && npx wrangler r2 bucket delete "$R2_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
+test "$CONFIRM_R2_PREVIEW_BUCKET" = "$R2_PREVIEW_BUCKET_NAME" && npx wrangler r2 bucket delete "$R2_PREVIEW_BUCKET_NAME" --config "$REMOTE_CONFIG_PATH"
+test "$CONFIRM_D1_DATABASE" = "$D1_DATABASE_NAME" && npx wrangler d1 delete "$D1_DATABASE_NAME" --config "$REMOTE_CONFIG_PATH"
 npx wrangler d1 list --config "$REMOTE_CONFIG_PATH"
 npx wrangler r2 bucket list --config "$REMOTE_CONFIG_PATH"
 npx wrangler deployments list --config "$REMOTE_CONFIG_PATH"
