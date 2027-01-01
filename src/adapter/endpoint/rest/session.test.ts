@@ -115,7 +115,16 @@ describe("session REST API", () => {
   });
 
   it("enforces the tenant password login method while exempting SuperAdmin", async () => {
-    const { app } = await createApiFixture();
+    const { app } = await createApiFixture({
+      googleLogin: {
+        buildAuthorizationUrl: () => "https://accounts.example/authorize",
+        exchangeAuthorizationCode: async () => ({
+          email: adminEmail,
+          emailVerified: true,
+          name: "管理者",
+        }),
+      },
+    });
     const adminCookie = await loginAs(app, adminEmail, adminPassword);
     const userCookie = await createUserWithPermissions(app, adminCookie, {
       email: "password-user@example.com",
