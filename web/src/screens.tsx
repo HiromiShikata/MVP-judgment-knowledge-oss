@@ -1911,7 +1911,7 @@ export function DocumentsPage() {
     `/api/documents?q=${encodeURIComponent(q)}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
     { items: [], total: 0 },
   );
-  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const [formResult] = useState<FormResult | null>(null);
   const canManageContract = useCanManageContract();
   return (
     <Page
