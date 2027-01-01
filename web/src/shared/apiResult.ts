@@ -26,10 +26,6 @@ export const initialApiResultState = <T>(
   appliedSequence: 0,
 });
 
-// A response is applied only when it answers the path on screen and no newer
-// response has already been applied. Earlier responses that arrive while a
-// newer request is still pending are still applied, so a slow reload cannot
-// hide the list that the earlier response already delivered.
 const isApplicable = <T>(
   state: ApiResultState<T>,
   action: { path: string; sequence: number },
