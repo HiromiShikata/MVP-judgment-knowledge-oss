@@ -171,6 +171,15 @@ export const createD1Dependencies = (
     passwordHasher?: AppDependencies["passwordHasher"];
   } = {},
 ) => {
+  if (
+    env.CONSULTATION_MATCHER !== undefined &&
+    env.CONSULTATION_MATCHER !== "none" &&
+    env.CONSULTATION_MATCHER !== "anthropic" &&
+    env.CONSULTATION_MATCHER !== "workers-ai"
+  )
+    throw new Error(
+      `unsupported CONSULTATION_MATCHER: ${env.CONSULTATION_MATCHER}`,
+    );
   if (env.CONSULTATION_MATCHER === "anthropic" && !env.ANTHROPIC_API_KEY)
     throw new Error("ANTHROPIC_API_KEY is required for anthropic matcher");
   const paidSaas = parsePaidSaasConfig(env);

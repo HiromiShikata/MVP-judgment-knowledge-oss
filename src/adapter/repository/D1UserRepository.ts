@@ -8,6 +8,14 @@ import type {
 import { d1Changes } from "./d1Changes.js";
 
 type UserRow = Record<string, unknown>;
+
+const superAdminRoleId = "role-superAdmin";
+
+const linkableOrganizationIds = (user: User, organizationIds: string[]) =>
+  user.tenantId === null && !user.roleIds.includes(superAdminRoleId)
+    ? []
+    : organizationIds;
+
 export class D1UserRepository implements UserRepository {
   constructor(private readonly database: D1DatabaseLike) {}
   private async map(row: UserRow): Promise<User> {
@@ -167,19 +175,19 @@ export class D1UserRepository implements UserRepository {
           )
           .bind(user.id, id, user.tenantId, ...guardValues),
       ),
-      ...user.organizationIds.map((id) =>
+      ...linkableOrganizationIds(user, user.organizationIds).map((id) =>
         this.database
           .prepare(
-            `INSERT INTO user_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND tenant_id=?${guard}`,
+            `INSERT INTO user_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)${guard}`,
           )
-          .bind(user.id, id, user.tenantId, ...guardValues),
+          .bind(user.id, id, user.tenantId, user.tenantId, ...guardValues),
       ),
-      ...user.viewableOrganizationIds.map((id) =>
+      ...linkableOrganizationIds(user, user.viewableOrganizationIds).map((id) =>
         this.database
           .prepare(
-            `INSERT INTO user_viewable_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND tenant_id=?${guard}`,
+            `INSERT INTO user_viewable_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)${guard}`,
           )
-          .bind(user.id, id, user.tenantId, ...guardValues),
+          .bind(user.id, id, user.tenantId, user.tenantId, ...guardValues),
       ),
     ];
   }
@@ -210,22 +218,22 @@ export class D1UserRepository implements UserRepository {
       this.database
         .prepare("DELETE FROM user_organization WHERE user_id=?")
         .bind(user.id),
-      ...user.organizationIds.map((id) =>
+      ...linkableOrganizationIds(user, user.organizationIds).map((id) =>
         this.database
           .prepare(
-            "INSERT INTO user_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND tenant_id=?",
+            "INSERT INTO user_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)",
           )
-          .bind(user.id, id, user.tenantId),
+          .bind(user.id, id, user.tenantId, user.tenantId),
       ),
       this.database
         .prepare("DELETE FROM user_viewable_organization WHERE user_id=?")
         .bind(user.id),
-      ...user.viewableOrganizationIds.map((id) =>
+      ...linkableOrganizationIds(user, user.viewableOrganizationIds).map((id) =>
         this.database
           .prepare(
-            "INSERT INTO user_viewable_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND tenant_id=?",
+            "INSERT INTO user_viewable_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)",
           )
-          .bind(user.id, id, user.tenantId),
+          .bind(user.id, id, user.tenantId, user.tenantId),
       ),
     ];
     if (this.database.batch) await this.database.batch(statements);

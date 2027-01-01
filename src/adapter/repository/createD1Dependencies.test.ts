@@ -14,6 +14,36 @@ const env: WorkerEnv = {
 };
 
 describe("createD1Dependencies", () => {
+  it.each([
+    { matcher: "workers-ai", ai: { run: vi.fn(), toMarkdown: vi.fn() } },
+    { matcher: "bogus", expectedError: "bogus" },
+    { matcher: "none" },
+    { matcher: "anthropic", apiKey: "test-anthropic-key" },
+    { matcher: undefined },
+  ])(
+    "$matcher consultation matcher is handled explicitly",
+    ({ matcher, apiKey, ai, expectedError }) => {
+      const matcherEnv: WorkerEnv = {
+        ...env,
+        CONSULTATION_MATCHER: matcher,
+        ...(ai ? { AI: ai } : {}),
+        ...(apiKey ? { ANTHROPIC_API_KEY: apiKey } : {}),
+      };
+
+      if (expectedError) {
+        expect(() => createD1Dependencies(matcherEnv)).toThrow(
+          `unsupported CONSULTATION_MATCHER: ${expectedError}`,
+        );
+      } else if (matcher === "workers-ai") {
+        const dependencies = createD1Dependencies(matcherEnv);
+        expect(dependencies.consultationMatching).not.toBeNull();
+        expect(dependencies.documentExtraction).not.toBeNull();
+      } else {
+        expect(() => createD1Dependencies(matcherEnv)).not.toThrow();
+      }
+    },
+  );
+
   it("uses the PBKDF2 password hasher when no hasher is supplied", () => {
     expect(createD1Dependencies(env).passwordHasher).toBeInstanceOf(
       Pbkdf2PasswordHasher,
