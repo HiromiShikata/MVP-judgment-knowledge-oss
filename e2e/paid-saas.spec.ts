@@ -426,9 +426,17 @@ test("e: two-factor enrollment, logout, login with a code computed in the test",
   if (
     await page.locator(".card", { hasText: "二要素認証の無効化" }).isVisible()
   ) {
-    const card = await boxOf(page, ".card:has-text('二要素認証の無効化')");
-    const done = await boxOf(page, "button:text-is('保存したので完了する')");
-    expect(done.y).toBeGreaterThanOrEqual(card.y + card.height + 16);
+    const recoveryCard = await boxOf(
+      page,
+      ".card:has(button:text-is('保存したので完了する'))",
+    );
+    const disableCard = await boxOf(
+      page,
+      ".card:has-text('二要素認証の無効化')",
+    );
+    expect(recoveryCard.y + recoveryCard.height).toBeLessThanOrEqual(
+      disableCard.y - 16,
+    );
   }
   await doneButton.click();
   await page.getByRole("button", { name: "ログアウト" }).click();
