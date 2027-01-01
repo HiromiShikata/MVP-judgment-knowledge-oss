@@ -6,6 +6,7 @@ import {
   buildDocumentIdsQuery,
 } from "./provisioning/buildTeardownSql";
 import {
+  assertRemoteExecuteConfirmed,
   buildR2DeleteArgs,
   parseD1Results,
   parseKeyRows,
@@ -367,5 +368,67 @@ describe("teardown execution mode", () => {
         ...flags,
       ]).execute,
     ).toBe(execute);
+  });
+});
+
+describe("remote execute confirmation", () => {
+  const remote = {
+    target: "remote",
+    database: "example-db-remote",
+    tenantId: "sample",
+  };
+
+  it("rejects a remote execute without --confirm-database", () => {
+    expect(() =>
+      assertRemoteExecuteConfirmed({
+        ...remote,
+        execute: true,
+        options: new Map([["--confirm-tenant-id", "sample"]]),
+      }),
+    ).toThrow("--confirm-database must equal --database");
+  });
+
+  it("rejects a remote execute whose tenant confirmation differs", () => {
+    expect(() =>
+      assertRemoteExecuteConfirmed({
+        ...remote,
+        execute: true,
+        options: new Map([
+          ["--confirm-database", "example-db-remote"],
+          ["--confirm-tenant-id", "other"],
+        ]),
+      }),
+    ).toThrow("--confirm-tenant-id must equal --tenant-id");
+  });
+
+  it("accepts a remote execute when both confirmations match", () => {
+    expect(() =>
+      assertRemoteExecuteConfirmed({
+        ...remote,
+        execute: true,
+        options: new Map([
+          ["--confirm-database", "example-db-remote"],
+          ["--confirm-tenant-id", "sample"],
+        ]),
+      }),
+    ).not.toThrow();
+  });
+
+  it("needs no confirmation for a remote dry run or a local execute", () => {
+    expect(() =>
+      assertRemoteExecuteConfirmed({
+        ...remote,
+        execute: false,
+        options: new Map(),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertRemoteExecuteConfirmed({
+        ...remote,
+        target: "local",
+        execute: true,
+        options: new Map(),
+      }),
+    ).not.toThrow();
   });
 });

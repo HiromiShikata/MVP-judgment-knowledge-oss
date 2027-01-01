@@ -137,6 +137,30 @@ export const parseTeardownArgs = (argv: string[]) => {
   const organizationName = required(options, "--organization-name");
   return { options, execute, tenantId, organizationName };
 };
+
+export const assertRemoteExecuteConfirmed = ({
+  target,
+  execute,
+  database,
+  tenantId,
+  options,
+}: {
+  target: string;
+  execute: boolean;
+  database: string;
+  tenantId: string;
+  options: Map<string, string>;
+}) => {
+  if (target !== "remote" || !execute) return;
+  if (options.get("--confirm-database") !== database)
+    throw new Error(
+      "--confirm-database must equal --database to execute on remote",
+    );
+  if (options.get("--confirm-tenant-id") !== tenantId)
+    throw new Error(
+      "--confirm-tenant-id must equal --tenant-id to execute on remote",
+    );
+};
 const main = async () => {
   const { options, execute, tenantId, organizationName } = parseTeardownArgs(
     process.argv.slice(2),
@@ -150,6 +174,13 @@ const main = async () => {
   const persistTo = options.get("--persist-to");
   if (target === "remote" && persistTo)
     throw new Error("--persist-to is local only");
+  assertRemoteExecuteConfirmed({
+    target,
+    execute,
+    database,
+    tenantId,
+    options,
+  });
   const seed = JSON.parse(
     await readFile(path.resolve("data/seed/judgment-cases.json"), "utf8"),
   ) as SeedJudgmentCaseFile[];
