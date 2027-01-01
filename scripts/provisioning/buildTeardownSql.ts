@@ -63,9 +63,9 @@ export const buildAccessTeardownSql = (
   return [
     `DELETE FROM session WHERE user_id IN (${scope});`,
     `DELETE FROM user_role WHERE user_id IN (${scope}) AND user_id NOT IN (${userIds});`,
-    `DELETE FROM user_organization WHERE user_id IN (${scope}) AND NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
-    `DELETE FROM user_viewable_organization WHERE user_id IN (${scope}) AND NOT (user_id IN (${userIds}) AND organization_id IN (${organizations}));`,
+    `DELETE FROM user_organization WHERE user_id IN (${scope}) AND NOT (user_id IN (${userIds}) AND (organization_id IN (${organizations}) OR organization_id NOT IN (SELECT id FROM organization WHERE tenant_id=${tenant})));`,
+    `DELETE FROM user_viewable_organization WHERE user_id IN (${scope}) AND NOT (user_id IN (${userIds}) AND (organization_id IN (${organizations}) OR organization_id NOT IN (SELECT id FROM organization WHERE tenant_id=${tenant})));`,
     `DELETE FROM user_account WHERE id NOT IN (${userIds}) AND id IN (${scope});`,
-    `DELETE FROM role WHERE id NOT IN (${roleIds}) AND (tenant_id=${tenant} OR tenant_id IS NULL) AND id NOT IN (SELECT role_id FROM user_role);`,
+    `DELETE FROM role WHERE id NOT IN (${roleIds}) AND (tenant_id=${tenant} OR tenant_id IS NULL) AND id NOT IN (SELECT role_id FROM user_role WHERE NOT (user_id IN (${scope}) AND user_id NOT IN (${userIds})));`,
   ].join("\n");
 };

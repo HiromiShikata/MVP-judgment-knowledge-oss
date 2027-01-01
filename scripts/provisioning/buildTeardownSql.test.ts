@@ -859,3 +859,81 @@ describe("access teardown keeps other tenants", () => {
     database.close();
   });
 });
+
+describe("access teardown statements", () => {
+  const splitStatements = (sql: string) =>
+    sql
+      .split(";")
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+  it("keeps SuperAdmin links to another tenant's organization", async () => {
+    const database = await createProvisionedDatabase(
+      "sample",
+      [],
+      "Example Organization",
+    );
+    database.exec(`
+      INSERT INTO tenant (id, name) VALUES ('other', 'Other');
+      INSERT INTO organization (id, tenant_id, name) VALUES ('org-other', 'other', 'Other Organization');
+      INSERT INTO user_organization (user_id, organization_id) VALUES ('user-superAdmin', 'org-other');
+      INSERT INTO user_viewable_organization (user_id, organization_id) VALUES ('user-superAdmin', 'org-other');
+    `);
+    for (const statement of [
+      ...splitStatements(
+        buildRecordTeardownSql(
+          "sample",
+          seedRecordIds("sample", [], "Example Organization"),
+        ),
+      ),
+      ...splitStatements(buildAccessTeardownSql("sample")),
+    ]) {
+      database.exec(statement);
+    }
+    expect(
+      database
+        .prepare(
+          "SELECT organization_id FROM user_organization WHERE user_id = 'user-superAdmin' AND organization_id = 'org-other'",
+        )
+        .all(),
+    ).toEqual([{ organization_id: "org-other" }]);
+    expect(
+      database
+        .prepare(
+          "SELECT organization_id FROM user_viewable_organization WHERE user_id = 'user-superAdmin' AND organization_id = 'org-other'",
+        )
+        .all(),
+    ).toEqual([{ organization_id: "org-other" }]);
+    database.close();
+  });
+
+  it("counts each access statement as the rows its execution removes", async () => {
+    const database = await createProvisionedDatabase(
+      "sample",
+      [],
+      "Example Organization",
+    );
+    database.exec(`
+      INSERT INTO user_account (id, tenant_id, email, name, password_hash, status) VALUES ('user-added', 'sample', 'added@example.test', 'Added', 'hash', 'active');
+      INSERT INTO role (id, tenant_id, name, kind, permissions) VALUES ('role-added', 'sample', 'Added', 'custom', '[]'), ('role-unused', 'sample', 'Unused', 'custom', '[]');
+      INSERT INTO user_role (user_id, role_id) VALUES ('user-added', 'role-added');
+      INSERT INTO session (token_hash, user_id, tenant_id, expires_at) VALUES ('session-added', 'user-added', 'sample', '2030-01-01');
+    `);
+    const statements = splitStatements(buildAccessTeardownSql("sample"));
+    const counted = statements.map((statement) => {
+      const match = /^DELETE FROM (\w+)(.*)$/s.exec(statement);
+      if (!match) throw new Error("Invalid teardown statement");
+      return (
+        database
+          .prepare(`SELECT COUNT(*) AS count FROM ${match[1]}${match[2]}`)
+          .get() as { count: number }
+      ).count;
+    });
+    const deleted = statements.map((statement) =>
+      Number(database.prepare(statement).run().changes),
+    );
+    expect(deleted).toEqual(counted);
+    expect(deleted.at(-1)).toBe(2);
+    database.close();
+  });
+});
