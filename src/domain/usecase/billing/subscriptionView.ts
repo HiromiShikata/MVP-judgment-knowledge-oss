@@ -24,6 +24,7 @@ export type SubscriptionView = {
   usage: SubscriptionUsage;
   accessMode: TenantAccessMode;
   dataDeletionDate: Date | null;
+  contactEmail: string | null;
 };
 
 export const subscriptionView = async (
@@ -73,5 +74,6 @@ export const subscriptionView = async (
     },
     accessMode: tenantAccessMode(subscription, now),
     dataDeletionDate: tenantDataDeletionDate(subscription),
+    contactEmail: dependencies.contactEmail,
   };
 };

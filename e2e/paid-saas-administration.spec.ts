@@ -62,7 +62,7 @@ test("g: the Owner builds a role and a user, and the user sees only what the rol
   await expect(page.getByRole("checkbox", { name: "相談" })).not.toBeChecked();
 
   await page.setViewportSize({ width: 375, height: 812 });
-  await capture(page, "375-g-role-permissions");
+  await capture(page, "g-role-permissions");
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -105,15 +105,15 @@ test("g: the Owner builds a role and a user, and the user sees only what the rol
   await expect(page.getByRole("table")).toHaveCount(0);
 
   await page.setViewportSize({ width: 375, height: 812 });
-  await capture(page, "375-g-member-dashboard");
+  await capture(page, "g-member-dashboard");
   await expectNoHorizontalOverflow(page);
   await page.goto("/judgment-cases");
-  await capture(page, "375-g-member-judgment-cases");
+  await capture(page, "g-member-judgment-cases");
   await expectNoHorizontalOverflow(page);
   const usersRefusedAgain = refusedResponse(page, "/api/users");
   await page.goto("/users");
   await usersRefusedAgain;
-  await capture(page, "375-g-member-users-refused");
+  await capture(page, "g-member-users-refused");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -204,7 +204,7 @@ test("h: the audit log lists the actions of scene g, loads older entries, and re
   await capture(page, "h-audit-older-entries");
 
   await page.setViewportSize({ width: 375, height: 812 });
-  await capture(page, "375-h-audit-log");
+  await capture(page, "h-audit-log");
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -224,7 +224,7 @@ test("h: the audit log lists the actions of scene g, loads older entries, and re
   await expect(page.locator("tbody tr")).toHaveCount(0);
   await capture(page, "h-limited-user-refused");
   await page.setViewportSize({ width: 375, height: 812 });
-  await capture(page, "375-h-limited-user-refused");
+  await capture(page, "h-limited-user-refused");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -272,7 +272,7 @@ test("j: the export holds the Owner's company and no other company's records", a
   expect(file).not.toContain(ownerB);
   await shotA("tenant-export");
   await page.setViewportSize({ width: 375, height: 812 });
-  await shotA("375-tenant-export");
+  await shotA("tenant-export");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -316,7 +316,7 @@ test("k: the user limit is refused with a clear message and nothing is charged",
   );
   await capture(page, "k-user-limit-refused");
   await page.setViewportSize({ width: 375, height: 812 });
-  await capture(page, "375-k-user-limit-refused");
+  await capture(page, "k-user-limit-refused");
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1280, height: 720 });
 

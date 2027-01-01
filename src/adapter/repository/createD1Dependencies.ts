@@ -69,6 +69,7 @@ export type WorkerEnv = PaidSaasEnv &
     DB: D1Database;
     DOCUMENTS: R2Bucket;
     CONSULTATION_MATCHER?: string;
+    CONTACT_EMAIL?: string;
     ANTHROPIC_API_KEY?: string;
     GOOGLE_CLIENT_ID?: string;
     GOOGLE_CLIENT_SECRET?: string;
@@ -178,6 +179,7 @@ export const createD1Dependencies = (
     tokenGenerator: new CryptoTokenGenerator(),
     legalDocuments: new R2LegalDocuments(env.DOCUMENTS, paidSaas.legalVersions),
     paidSaas,
+    contactEmail: env.CONTACT_EMAIL?.trim() || null,
     ...paidSaasExternals(env),
   } satisfies AppDependencies;
   if (!hasConsultationMatching && env.CONSULTATION_MATCHER === "anthropic") {

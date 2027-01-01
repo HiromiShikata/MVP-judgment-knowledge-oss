@@ -1,19 +1,22 @@
 import type { FormEvent } from "react";
-import { useProductName } from "../../../../adapter/presentation/productName";
+import { ContactLine } from "../../../../adapter/presentation/ContactLine";
 import { Button, Card, Input } from "../../../../adapter/presentation/ui";
 
 export function SignupRequestForm({
   submitting,
   sent,
   failed,
+  productName,
+  contactEmail,
   onSubmit,
 }: {
   submitting: boolean;
   sent: boolean;
   failed: boolean;
+  productName: string;
+  contactEmail: string | null;
   onSubmit: (email: string) => void;
 }) {
-  const productName = useProductName();
   if (sent)
     return (
       <Card className="login-card">
@@ -49,15 +52,20 @@ export function SignupRequestForm({
             required
           />
         </label>
-        <Button type="submit" disabled={submitting}>
+        <Button
+          type="submit"
+          className="primary signup-main-button"
+          disabled={submitting}
+        >
           確認メールを送る
         </Button>
       </form>
       <nav className="login-links">
         <a href="/legal/termsOfService">利用規約</a>
         <a href="/legal/privacyPolicy">プライバシーポリシー</a>
-        <a href="/legal/commercialTransactions">特定商取引法に基づく表記</a>
+        <a href="/legal/commercialTransactions">特定商取引法に基づく表示</a>
       </nav>
+      <ContactLine email={contactEmail} />
     </Card>
   );
 }

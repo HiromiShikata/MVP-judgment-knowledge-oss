@@ -8,6 +8,8 @@ const meta = {
     submitting: false,
     sent: false,
     failed: false,
+    productName: "判断ナレッジ",
+    contactEmail: "support@example.test",
     onSubmit: () => undefined,
   },
 } satisfies Meta<typeof SignupRequestForm>;

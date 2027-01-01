@@ -163,6 +163,14 @@ describe("D1SignupRequestRepository.completeSignup against the D1 schema migrati
         roleIds: [`role-${tenantId}`],
       },
       subscription: pendingSubscription(tenantId, null),
+      termsAgreement: {
+        id: `terms-agreement-${tenantId}`,
+        tenantId,
+        userId,
+        termsOfServiceVersion: "tos-2026-06",
+        privacyPolicyVersion: "privacy-2026-06",
+        agreedAt: at,
+      },
     });
 
     const results = await Promise.all([
@@ -175,6 +183,10 @@ describe("D1SignupRequestRepository.completeSignup against the D1 schema migrati
       .prepare("SELECT COUNT(*) AS count FROM tenant WHERE name = ?")
       .get("新しいテナント") as { count: number };
     expect(tenants.count).toBe(1);
+    const agreements = database
+      .prepare("SELECT COUNT(*) AS count FROM terms_agreement")
+      .get() as { count: number };
+    expect(agreements.count).toBe(1);
     const found = await repository.findSignupRequestByTokenHash("token-hash-1");
     expect(found?.consumedAt?.toISOString()).toBe(at.toISOString());
   });

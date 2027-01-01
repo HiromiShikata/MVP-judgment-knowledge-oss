@@ -16,6 +16,7 @@ const view = (
   },
   accessMode: "full",
   dataDeletionDate: null,
+  contactEmail: null,
 });
 
 describe("subscriptionContractModel plan choice", () => {

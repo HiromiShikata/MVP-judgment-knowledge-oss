@@ -42,7 +42,6 @@ import {
   RoleDetailPage,
   RolesPage,
   SettingsPage,
-  SignupAgreementPage,
   SignupConfirmPage,
   SignupPage,
   SignupPlanPage,
@@ -138,14 +137,6 @@ function App() {
         element={
           <PaidRoute>
             <SignupPlanPage />
-          </PaidRoute>
-        }
-      />
-      <Route
-        path="/signup/agreement"
-        element={
-          <PaidRoute>
-            <SignupAgreementPage />
           </PaidRoute>
         }
       />
@@ -296,49 +287,61 @@ function App() {
       <Route
         path="/account-security"
         element={
-          <Authenticated>
-            <AccountSecurityPage />
-          </Authenticated>
+          <PaidRoute>
+            <Authenticated>
+              <AccountSecurityPage />
+            </Authenticated>
+          </PaidRoute>
         }
       />
       <Route
         path="/subscription"
         element={
-          <Authenticated>
-            <SubscriptionPage />
-          </Authenticated>
+          <PaidRoute>
+            <Authenticated>
+              <SubscriptionPage />
+            </Authenticated>
+          </PaidRoute>
         }
       />
       <Route
         path="/usage"
         element={
-          <Authenticated>
-            <UsagePage />
-          </Authenticated>
+          <PaidRoute>
+            <Authenticated>
+              <UsagePage />
+            </Authenticated>
+          </PaidRoute>
         }
       />
       <Route
         path="/tenant-export"
         element={
-          <Authenticated>
-            <TenantExportPage />
-          </Authenticated>
+          <PaidRoute>
+            <Authenticated>
+              <TenantExportPage />
+            </Authenticated>
+          </PaidRoute>
         }
       />
       <Route
         path="/sso-settings"
         element={
-          <Authenticated>
-            <SsoSettingsPage />
-          </Authenticated>
+          <PaidRoute>
+            <Authenticated>
+              <SsoSettingsPage />
+            </Authenticated>
+          </PaidRoute>
         }
       />
       <Route
         path="/audit-log"
         element={
-          <Authenticated>
-            <AuditLogPage />
-          </Authenticated>
+          <PaidRoute>
+            <Authenticated>
+              <AuditLogPage />
+            </Authenticated>
+          </PaidRoute>
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />

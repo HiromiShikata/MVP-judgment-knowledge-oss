@@ -45,6 +45,7 @@ const viewOf = (
   },
   accessMode: "full",
   dataDeletionDate: null,
+  contactEmail: null,
   ...overrides,
 });
 

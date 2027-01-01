@@ -21,6 +21,7 @@ export type SignupLegalVersions = {
 export type SignupOffering = {
   plans: SignupPlan[];
   legal: SignupLegalVersions;
+  contactEmail: string | null;
 };
 
 export type LegalDocument = {

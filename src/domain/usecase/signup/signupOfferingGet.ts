@@ -19,6 +19,7 @@ export type SignupOffering = {
     privacyPolicyVersion: string;
     commercialTransactionsVersion: string;
   };
+  contactEmail: string | null;
 };
 
 const legalVersionKey: Record<LegalDocumentKind, keyof LegalVersions> = {
@@ -54,5 +55,6 @@ export const signupOfferingGet = async (
       privacyPolicyVersion: legalVersions.privacyPolicy,
       commercialTransactionsVersion: legalVersions.commercialTransactions,
     },
+    contactEmail: dependencies.contactEmail,
   };
 };

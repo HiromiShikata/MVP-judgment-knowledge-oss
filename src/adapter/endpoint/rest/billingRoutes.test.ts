@@ -171,12 +171,15 @@ class FakeStripe implements PaymentPort {
   }
 }
 
-const createSetup = (options: { enabled?: boolean } = {}) => {
+const createSetup = (
+  options: { enabled?: boolean; contactEmail?: string | null } = {},
+) => {
   const clock = new InMemoryClock(NOW);
   const payment = new FakeStripe(clock);
   const deps = createInMemoryDependencies({
     clock,
     payment,
+    contactEmail: options.contactEmail ?? null,
     paidSaas: {
       enabled: options.enabled ?? true,
       plans: [standardPlan, businessPlan],
@@ -766,6 +769,20 @@ describe("stripe webhook", () => {
         "tenant-a",
       );
     expect(stored?.status).toBe("active");
+  });
+});
+
+describe("GET /api/subscription shows the contact address", () => {
+  it("answers the configured contact address to the Owner of the tenant", async () => {
+    const setup = createSetup({ contactEmail: "support@example.test" });
+    await seedTenant(setup.deps, "tenant-a", subscriptionOf("tenant-a"));
+    const cookie = await loginAs(setup.app, ownerEmailOf("tenant-a"), PASSWORD);
+
+    const response = await call(setup.app, cookie, "GET", "/api/subscription");
+
+    expect(await response.json()).toMatchObject({
+      contactEmail: "support@example.test",
+    });
   });
 });
 

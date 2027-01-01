@@ -68,6 +68,7 @@ export type AppDependencies = {
   oidc: import("./paidSaasPorts.js").OidcPort | null;
   legalDocuments: import("./paidSaasPorts.js").LegalDocumentPort;
   paidSaas: import("./paidSaasPorts.js").PaidSaasConfig;
+  contactEmail: string | null;
   passwordHasher: import("./PasswordHasher.js").PasswordHasher;
   userRepository: import("./repository/UserRepository.js").UserRepository;
   roleRepository: import("./repository/RoleRepository.js").RoleRepository;

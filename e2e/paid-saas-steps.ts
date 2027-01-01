@@ -61,12 +61,22 @@ export const contractLoaded = (page: Page) =>
 export const detailValue = (page: Page, label: string) =>
   page.locator(`dt:text-is("${label}") + dd`);
 
+export const screenshotWidths = [1280, 375] as const;
+
 export async function capture(page: Page, name: string) {
   mkdirSync(screenshotDir, { recursive: true });
-  await page.screenshot({
-    path: join(screenshotDir, `${name}.png`),
-    fullPage: true,
-  });
+  const original = page.viewportSize();
+  for (const width of screenshotWidths) {
+    await page.setViewportSize({
+      width,
+      height: original?.height ?? 800,
+    });
+    await page.screenshot({
+      path: join(screenshotDir, `${name}-${width}.png`),
+      fullPage: true,
+    });
+  }
+  if (original !== null) await page.setViewportSize(original);
 }
 
 export async function expectNoHorizontalOverflow(page: Page) {
@@ -93,6 +103,10 @@ export async function signUpAccount(
   await page.getByLabel("組織名").fill(input.tenantName);
   await page.getByLabel("氏名").fill(input.userName);
   await page.getByLabel("パスワード（12 文字以上）").fill(ownerPassword);
+  await page.getByRole("checkbox", { name: /利用規約\s*に同意します/ }).check();
+  await page
+    .getByRole("checkbox", { name: /プライバシーポリシー\s*に同意します/ })
+    .check();
   await shot("signup-verify");
   const registered = page.waitForResponse(
     (response) =>
@@ -109,11 +123,6 @@ export async function payForPlan(page: Page, shot: Shot) {
     page.getByRole("heading", { name: "プランを選ぶ" }),
   ).toBeVisible();
   await page.getByRole("button", { name: `${planName} を選ぶ` }).click();
-  await page.getByRole("checkbox", { name: /利用規約\s*に同意する/ }).check();
-  await page
-    .getByRole("checkbox", { name: /プライバシーポリシー\s*に同意する/ })
-    .check();
-  await page.getByRole("button", { name: "同意して次へ" }).click();
   await expect(page).toHaveURL(/\/signup\/confirm\?plan=standard-test$/);
   await expect(page.locator(".signup-confirmation")).toBeVisible();
   await shot("confirmation");

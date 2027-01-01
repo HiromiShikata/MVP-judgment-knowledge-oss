@@ -1,9 +1,15 @@
-import { BadRequestError, ConflictError } from "../../entity/DomainError.js";
+import {
+  BadRequestError,
+  ConflictError,
+  TermsVersionChangedError,
+} from "../../entity/DomainError.js";
 import type { Role } from "../../entity/Role.js";
 import type { Tenant } from "../../entity/Tenant.js";
 import type { TenantSubscription } from "../../entity/TenantSubscription.js";
+import type { TermsAgreement } from "../../entity/TermsAgreement.js";
 import type { User } from "../../entity/User.js";
 import type { AppDependencies } from "../adapter-interface/ports.js";
+import { auditLogRecord } from "../audit/auditLogRecord.js";
 import { ownerPermissions } from "../permissionList.js";
 import { hashSessionToken } from "../sessionAuth.js";
 import { issueSession } from "../sessionCreate.js";
@@ -18,6 +24,9 @@ export const signupCreate = async (
     tenantName: string;
     userName: string;
     password: string;
+    termsOfServiceVersion: string;
+    privacyPolicyVersion: string;
+    ipAddress: string | null;
   },
 ) => {
   if (input.token === "") throw new BadRequestError();
@@ -25,7 +34,12 @@ export const signupCreate = async (
   if (input.userName.trim() === "") throw new BadRequestError();
   if (input.password.length < minimumPasswordLength)
     throw new BadRequestError();
-  await signupOfferingGet(dependencies);
+  const offering = await signupOfferingGet(dependencies);
+  if (
+    input.termsOfServiceVersion !== offering.legal.termsOfServiceVersion ||
+    input.privacyPolicyVersion !== offering.legal.privacyPolicyVersion
+  )
+    throw new TermsVersionChangedError();
   const now = dependencies.clock.now();
   const request =
     await dependencies.signupRequestRepository.findSignupRequestByTokenHash(
@@ -80,6 +94,14 @@ export const signupCreate = async (
     endedAt: null,
     dataDeletedAt: null,
   };
+  const termsAgreement: TermsAgreement = {
+    id: `terms-agreement-${crypto.randomUUID()}`,
+    tenantId,
+    userId: user.id,
+    termsOfServiceVersion: input.termsOfServiceVersion,
+    privacyPolicyVersion: input.privacyPolicyVersion,
+    agreedAt: now,
+  };
   const completed = await dependencies.signupRequestRepository.completeSignup({
     tokenHash: await hashSessionToken(input.token),
     now,
@@ -87,7 +109,17 @@ export const signupCreate = async (
     ownerRole,
     user,
     subscription,
+    termsAgreement,
   });
   if (!completed) throw new BadRequestError();
+  await auditLogRecord(dependencies, {
+    tenantId,
+    actorUserId: user.id,
+    actorEmail: user.email,
+    action: "termsAgreed",
+    targetType: "termsAgreement",
+    targetId: termsAgreement.id,
+    ipAddress: input.ipAddress,
+  });
   return issueSession(dependencies, user, tenantId);
 };

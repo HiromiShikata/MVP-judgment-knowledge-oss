@@ -40,6 +40,7 @@ export type SubscriptionView = {
   usage: SubscriptionUsageView;
   accessMode: TenantAccessMode;
   dataDeletionDate: string | null;
+  contactEmail: string | null;
 };
 
 export type ContractNotice =

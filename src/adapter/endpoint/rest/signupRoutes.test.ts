@@ -59,6 +59,7 @@ type SetupOptions = {
   plans?: SubscriptionPlan[];
   versions?: LegalVersions;
   documents?: InMemoryLegalDocuments;
+  contactEmail?: string | null;
 };
 
 const createSetup = (options: SetupOptions = {}) => {
@@ -67,6 +68,7 @@ const createSetup = (options: SetupOptions = {}) => {
   const deps = createInMemoryDependencies({
     clock,
     mail,
+    contactEmail: options.contactEmail ?? null,
     legalDocuments: options.documents ?? completeLegalDocuments(),
     paidSaas: {
       enabled: options.enabled ?? true,
@@ -107,13 +109,22 @@ const issueToken = async (setup: Setup, email: string): Promise<string> => {
 const completeSignup = (
   app: Setup["app"],
   token: string,
-  overrides: { password?: string; tenantName?: string } = {},
+  overrides: {
+    password?: string;
+    tenantName?: string;
+    termsOfServiceVersion?: string;
+    privacyPolicyVersion?: string;
+  } = {},
 ) =>
   call(app, "", "POST", "/api/public/signups", {
     token,
     tenantName: overrides.tenantName ?? "テスト株式会社",
     userName: "テスト利用者",
     password: overrides.password ?? VALID_PASSWORD,
+    termsOfServiceVersion:
+      overrides.termsOfServiceVersion ?? legalVersions.termsOfService,
+    privacyPolicyVersion:
+      overrides.privacyPolicyVersion ?? legalVersions.privacyPolicy,
   });
 
 const signUp = async (setup: Setup, email: string): Promise<string> => {
@@ -128,6 +139,26 @@ const agreeTo = (
   cookie: string,
   versions: { termsOfServiceVersion: string; privacyPolicyVersion: string },
 ) => call(app, cookie, "POST", "/api/subscription/terms-agreements", versions);
+
+describe("signup offering shows the contact address", () => {
+  it("answers the configured contact address with the plans", async () => {
+    const setup = createSetup({ contactEmail: "support@example.test" });
+
+    const response = await call(setup.app, "", "GET", "/api/public/plans");
+
+    expect(await response.json()).toMatchObject({
+      contactEmail: "support@example.test",
+    });
+  });
+
+  it("answers null when no contact address is configured", async () => {
+    const setup = createSetup();
+
+    const response = await call(setup.app, "", "GET", "/api/public/plans");
+
+    expect(await response.json()).toMatchObject({ contactEmail: null });
+  });
+});
 
 describe("signup request", () => {
   it("answers 202 with the same body for a new address and a registered address", async () => {
@@ -334,6 +365,76 @@ describe("signup creates the tenant, the Owner and the first user", () => {
   });
 });
 
+describe("signup records the consent in the same step as the company and the first user", () => {
+  it("stores the versions, the user and the time of the consent when the signup succeeds", async () => {
+    const setup = createSetup();
+    const token = await issueToken(setup, NEW_EMAIL);
+    const agreedAt = new Date("2026-06-01T01:04:05.000Z");
+    setup.clock.set(agreedAt);
+
+    const response = await completeSignup(setup.app, token);
+
+    expect(response.status).toBe(201);
+    const user = await setup.deps.userRepository.findUserByEmail(NEW_EMAIL);
+    const agreements =
+      await setup.deps.termsAgreementRepository.listTermsAgreements(
+        user?.tenantId ?? "",
+      );
+    expect(agreements).toEqual([
+      expect.objectContaining({
+        tenantId: user?.tenantId,
+        userId: user?.id,
+        termsOfServiceVersion: legalVersions.termsOfService,
+        privacyPolicyVersion: legalVersions.privacyPolicy,
+        agreedAt,
+      }),
+    ]);
+  });
+
+  it.each([
+    {
+      name: "terms of service",
+      overrides: { termsOfServiceVersion: "tos-2025-01" },
+    },
+    {
+      name: "privacy policy",
+      overrides: { privacyPolicyVersion: "privacy-2025-01" },
+    },
+    {
+      name: "missing terms of service version",
+      overrides: { termsOfServiceVersion: "" },
+    },
+  ])(
+    "refuses an $name that is not the current version and creates no tenant or user",
+    async ({ overrides }) => {
+      const setup = createSetup();
+      const token = await issueToken(setup, NEW_EMAIL);
+
+      const response = await completeSignup(setup.app, token, overrides);
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        error: "TermsVersionChanged",
+      });
+      expect(
+        await setup.deps.userRepository.findUserByEmail(NEW_EMAIL),
+      ).toBeNull();
+    },
+  );
+
+  it("keeps the token usable after a refused version so the signup can be retried", async () => {
+    const setup = createSetup();
+    const token = await issueToken(setup, NEW_EMAIL);
+
+    await completeSignup(setup.app, token, {
+      termsOfServiceVersion: "tos-2025-01",
+    });
+    const response = await completeSignup(setup.app, token);
+
+    expect(response.status).toBe(201);
+  });
+});
+
 describe("the Owner who closed the browser before paying", () => {
   it("signs in again with the pending plan and the permission to choose and pay for it", async () => {
     const setup = createSetup();
@@ -350,8 +451,8 @@ describe("the Owner who closed the browser before paying", () => {
   });
 });
 
-describe("terms agreement after signup", () => {
-  it("stores the versions, the user and the time of the agreement", async () => {
+describe("terms agreement endpoint after signup", () => {
+  it("stores the versions, the user and the time of the agreement next to the one made at signup", async () => {
     const setup = createSetup();
     const cookie = await signUp(setup, NEW_EMAIL);
     const agreedAt = new Date("2026-06-02T03:04:05.000Z");
@@ -368,14 +469,15 @@ describe("terms agreement after signup", () => {
       await setup.deps.termsAgreementRepository.listTermsAgreements(
         user?.tenantId ?? "",
       );
-    expect(agreements).toHaveLength(1);
-    expect(agreements[0]).toMatchObject({
+    expect(agreements).toHaveLength(2);
+    expect(
+      agreements.find((item) => item.agreedAt.getTime() === agreedAt.getTime()),
+    ).toMatchObject({
       tenantId: user?.tenantId,
       userId: user?.id,
       termsOfServiceVersion: legalVersions.termsOfService,
       privacyPolicyVersion: legalVersions.privacyPolicy,
     });
-    expect(agreements[0]?.agreedAt).toEqual(agreedAt);
   });
 
   it.each([
@@ -407,7 +509,7 @@ describe("terms agreement after signup", () => {
         await setup.deps.termsAgreementRepository.listTermsAgreements(
           user?.tenantId ?? "",
         ),
-      ).toHaveLength(0);
+      ).toHaveLength(1);
     },
   );
 });
