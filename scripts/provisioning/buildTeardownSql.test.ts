@@ -957,6 +957,9 @@ describe("teardown dry-run counts", () => {
       INSERT INTO consultation (id, tenant_id, situation) VALUES ('consult-later', 'sample', 'meeting situation');
       INSERT INTO consultation_attachment (id, tenant_id, consultation_id, judgment_case_id, kind, file_name, media_type, byte_size, storage_key) VALUES ('att-later', 'sample', 'consult-later', NULL, 'pdf', 'later.txt', 'text/plain', 4, 'attachments/later.txt');
       INSERT INTO document (id, tenant_id, issue_number, title, url, page_count) VALUES ('doc-later', 'sample', NULL, 'Later document', NULL, NULL);
+      INSERT INTO judgment_criterion (id, tenant_id, name) VALUES ('criterion-later-only', 'sample', 'Later only');
+      INSERT INTO judgment_case (id, tenant_id, document_id, issue_number, article_title, pdf_page, printed_page, decided_on, situation, decision, reason, quote) VALUES ('case-later', 'sample', NULL, NULL, 'Later article', NULL, NULL, NULL, 'situation', 'decision', 'reason', 'quote');
+      INSERT INTO judgment_case_criterion (judgment_case_id, criterion_id) VALUES ('case-later', 'criterion-later-only');
     `);
     const sql = `${buildRecordTeardownSql("sample", seedRecordIds("sample", [], "Example Organization"))}\n${buildAccessTeardownSql("sample")}`;
     const counted = buildTeardownCountQueries(sql).map(({ table, query }) => ({

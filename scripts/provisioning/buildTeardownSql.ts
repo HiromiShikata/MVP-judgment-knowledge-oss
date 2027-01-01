@@ -34,7 +34,7 @@ export const buildRecordTeardownSql = (
     `DELETE FROM judgment_case WHERE tenant_id=${tenant} AND id NOT IN (${seedCaseIds});`,
     `DELETE FROM judgment_case_decider WHERE decider_id IN (SELECT id FROM decider WHERE tenant_id=${tenant} AND id NOT IN (${seedDeciderIds}));`,
     `DELETE FROM decider WHERE tenant_id=${tenant} AND id NOT IN (${seedDeciderIds});`,
-    `DELETE FROM judgment_criterion WHERE tenant_id=${tenant} AND id NOT IN (${seedCriterionIds}) AND id NOT IN (SELECT criterion_id FROM judgment_case_criterion);`,
+    `DELETE FROM judgment_criterion WHERE tenant_id=${tenant} AND id NOT IN (${seedCriterionIds}) AND id NOT IN (SELECT criterion_id FROM judgment_case_criterion WHERE judgment_case_id IN (${seedCaseIds}) OR judgment_case_id NOT IN (SELECT id FROM judgment_case WHERE tenant_id=${tenant}));`,
     `DELETE FROM uploaded_file WHERE document_id IN (${recordedDocument});`,
     `DELETE FROM document WHERE tenant_id=${tenant} AND id NOT IN (${seedDocumentIds});`,
     `DELETE FROM user_organization WHERE organization_id IN (${notSeedOrganization});`,
