@@ -286,6 +286,7 @@ export function LoginPage({
   const { offering } = useSignupOffering();
   const paidFeaturesOn = offering !== null;
   const brandName = useBrandName();
+  const paidSaasEnabled = usePaidSaasEnabled();
   const googleError =
     new URLSearchParams(window.location.search).get("error") === "google";
   const [passwordFailed, setPasswordFailed] = useState(false);
@@ -315,7 +316,11 @@ export function LoginPage({
   }, []);
   return (
     <main className="login-screen">
-      <Card className="login-card">
+      <Card
+        className={
+          paidSaasEnabled === true ? "login-card stacked-form" : "login-card"
+        }
+      >
         <h1>{brandName || "\u00a0"}</h1>
         {googleError && (
           <div role="alert" className="alert">
@@ -2956,6 +2961,7 @@ export function SettingsPage() {
     loginMethods: ("google" | "password")[];
     allowedEmailDomain: string | null;
     totpRequired?: boolean;
+    googleLoginAvailable?: boolean;
   }>("/api/tenant-settings", {
     loginMethods: ["google", "password"],
     allowedEmailDomain: null,
@@ -2975,7 +2981,9 @@ export function SettingsPage() {
     event.preventDefault();
     const form = event.currentTarget;
     const methods = ["google", "password"].filter(
-      (method) => (form.elements.namedItem(method) as HTMLInputElement).checked,
+      (method) =>
+        (form.elements.namedItem(method) as HTMLInputElement | null)
+          ?.checked === true,
     ) as ("google" | "password")[];
     const allowedEmailDomain =
       (form.elements.namedItem("domain") as HTMLInputElement).value || null;
@@ -3048,18 +3056,20 @@ export function SettingsPage() {
           <form onSubmit={saveSettings}>
             <fieldset>
               <legend>ログイン方法</legend>
-              <div className="field">
-                <label>
-                  <input
-                    name="google"
-                    type="checkbox"
-                    defaultChecked={settings.data.loginMethods.includes(
-                      "google",
-                    )}
-                  />
-                  Google
-                </label>
-              </div>
+              {settings.data.googleLoginAvailable === true && (
+                <div className="field">
+                  <label>
+                    <input
+                      name="google"
+                      type="checkbox"
+                      defaultChecked={settings.data.loginMethods.includes(
+                        "google",
+                      )}
+                    />
+                    Google
+                  </label>
+                </div>
+              )}
               <div className="field">
                 <label>
                   <input

@@ -15,6 +15,7 @@ export const tenantSettingsGet = async (
   return {
     loginMethods: tenant.loginMethods,
     allowedEmailDomain: tenant.allowedEmailDomain,
+    googleLoginAvailable: dependencies.googleLogin !== null,
     ...(dependencies.paidSaas.enabled
       ? { totpRequired: tenant.totpRequired }
       : {}),

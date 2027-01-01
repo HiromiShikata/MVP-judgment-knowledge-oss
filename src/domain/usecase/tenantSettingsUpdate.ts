@@ -1,4 +1,8 @@
-import { BadRequestError, NotFoundError } from "../entity/DomainError.js";
+import {
+  BadRequestError,
+  NotFoundError,
+  PasswordLoginRequiredError,
+} from "../entity/DomainError.js";
 import type { AppDependencies, Tenant } from "./adapter-interface/ports.js";
 import { auditLogRecord } from "./audit/auditLogRecord.js";
 import { authenticate, requirePermission } from "./sessionAuth.js";
@@ -13,6 +17,8 @@ export const tenantSettingsUpdate = async (
   const auth = await authenticate(dependencies, token);
   requirePermission(auth, "manageTenantSettings");
   if (input.loginMethods.length < 1) throw new BadRequestError();
+  if (!dependencies.googleLogin && !input.loginMethods.includes("password"))
+    throw new PasswordLoginRequiredError();
   if (!auth.session.tenantId) throw new NotFoundError();
   const tenant = await dependencies.tenantRepository.findTenantById(
     auth.session.tenantId,

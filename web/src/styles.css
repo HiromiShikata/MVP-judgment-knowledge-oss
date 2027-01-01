@@ -1551,9 +1551,12 @@ main.content {
 }
 .tenant-login-card form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr) auto;
-  align-items: end;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.tenant-login-card form > .primary {
+  justify-self: start;
 }
 .tenant-login-card form fieldset,
 .tenant-login-card form .field {
@@ -1694,6 +1697,17 @@ main.content {
 }
 .plan-choice {
   width: min(1080px, 100%);
+  display: flex;
+  justify-content: center;
+}
+.plan-choice-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+}
+.plan-choice-frame .plan-list {
+  width: auto;
 }
 .sso-form {
   display: grid;
@@ -1766,7 +1780,7 @@ main.content {
 .csv-import-card {
   margin-top: 16px;
 }
-.plan-choice > .page-title,
+.plan-choice-frame > .page-title,
 .signup-confirmation > .page-title {
   margin-bottom: 16px;
 }

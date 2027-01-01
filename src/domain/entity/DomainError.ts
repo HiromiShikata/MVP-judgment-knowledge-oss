@@ -44,6 +44,14 @@ export class BadRequestError extends DomainError {
     super("Bad Request", "badRequest");
   }
 }
+export class PasswordLoginRequiredError extends DomainError {
+  constructor() {
+    super(
+      "このサーバーは Google でのログインを使えないため、パスワードを外せません。",
+      "badRequest",
+    );
+  }
+}
 export class UnavailableError extends DomainError {
   constructor() {
     super("Service Unavailable", "unavailable");

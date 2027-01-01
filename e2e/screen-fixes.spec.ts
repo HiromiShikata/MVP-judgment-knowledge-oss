@@ -224,3 +224,23 @@ test("shows the organization column on the criteria list and the security title"
     page.getByRole("heading", { level: 2, name: "二要素認証", exact: true }),
   ).toBeVisible();
 });
+
+test("hides Google on the settings screen when this server cannot offer it, and explains a refused save", async ({
+  page,
+}) => {
+  await openLogin(page);
+  await signIn(page, owner.email, owner.password);
+  await page.goto("/settings");
+  const settingsCard = page.getByRole("region", { name: "テナントのログイン" });
+  await expect(
+    settingsCard.getByRole("checkbox", { name: "パスワード" }),
+  ).toBeVisible();
+  await expect(
+    settingsCard.getByRole("checkbox", { name: "Google", exact: true }),
+  ).toHaveCount(0);
+  await settingsCard.getByRole("checkbox", { name: "パスワード" }).uncheck();
+  await settingsCard.getByRole("button", { name: "設定を保存" }).click();
+  await expect(
+    page.getByText("Google でのログインを使えない", { exact: false }),
+  ).toBeVisible();
+});
