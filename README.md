@@ -124,6 +124,8 @@ Do not run this procedure until the operator has approved it. Deploying to Cloud
 
 Check names with `npx wrangler d1 list` and `npx wrangler r2 bucket list` and check the Worker list in the dashboard before creating resources; stop if a name already exists.
 
+The order is required: migration and provisioning must run before the Worker is published, and the Worker is published only after the `feature_flag` table is confirmed.
+
 ```sh
 REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
 WORKER_NAME='example-worker-remote'
@@ -145,12 +147,6 @@ Before deploying, check the bindings (`DB`, `DOCUMENTS`, `ASSETS`, `AI`) and the
 npx wrangler deploy --dry-run --config "$REMOTE_CONFIG_PATH"
 ```
 
-Run the real deploy only after the operator approves it.
-
-```sh
-npx wrangler deploy --config "$REMOTE_CONFIG_PATH"
-```
-
 Enter the passwords without echoing them; they are passed only through environment variables and are not written to a file.
 
 ```sh
@@ -159,6 +155,20 @@ read -rs PROVISION_OWNER_PASSWORD
 read -rs PROVISION_MEMBER_PASSWORD
 export PROVISION_SUPER_ADMIN_PASSWORD PROVISION_OWNER_PASSWORD PROVISION_MEMBER_PASSWORD
 pnpm provision:d1 --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --tenant-id sample --tenant-name 'Example Tenant' --organization-name 'Example Organization' --super-admin-email admin@example.test --super-admin-name 'Admin' --owner-email owner@example.test --owner-name 'Owner' --member-email member@example.test --member-name 'Member'
+```
+
+Check that the `feature_flag` table exists in the remote D1 database:
+
+```sh
+npx wrangler d1 execute "$D1_DATABASE_NAME" --remote --config "$REMOTE_CONFIG_PATH" --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'feature_flag'"
+```
+
+The expected output is one row whose name is `feature_flag`; if the row is missing, do not deploy the Worker and stop. The Worker queries `feature_flag` on `GET /api/session`, so publishing before the table exists makes every login fail with HTTP 500.
+
+Run the real deploy only after the operator approves it.
+
+```sh
+npx wrangler deploy --config "$REMOTE_CONFIG_PATH"
 ```
 
 The three passwords stay in the shell environment from the `read -rs` step until the verification below has finished. Run the verification in the same shell, without typing the passwords again.
@@ -250,12 +260,13 @@ test ! -e "$PWD/.tmp"
 
 #### Remote teardown (operator only)
 
-These commands delete only the Worker, the R2 bucket and the D1 database identified by the given names. Delete the Worker first, so that no request can write while the records are removed. Then run the remote records teardown of step 4 with `--execute`, because it needs the database, and only after it finishes delete the R2 bucket and the D1 database. Do not run them during local verification.
+These commands delete only the Worker, the two R2 buckets (the main bucket and the preview bucket) and the D1 database identified by the given names. Delete the Worker first, so that no request can write while the records are removed. Then run the remote records teardown of step 4 with `--execute`, because it needs the database, and only after it finishes delete the R2 buckets and the D1 database. Do not run them during local verification.
 
 ```sh
 REMOTE_CONFIG_PATH="$PWD/.tmp/example-wrangler-remote.toml"
 D1_DATABASE_NAME='example-db-remote'
 R2_BUCKET_NAME='example-documents-remote'
+R2_PREVIEW_BUCKET_NAME='example-documents-preview-remote'
 WORKER_NAME='example-worker-remote'
 npx wrangler delete --config "$REMOTE_CONFIG_PATH"
 ```
@@ -264,10 +275,11 @@ Then run the remote records teardown of step 4 with `--execute`, and continue wi
 
 ```sh
 npx wrangler r2 bucket delete "$R2_BUCKET_NAME"
+npx wrangler r2 bucket delete "$R2_PREVIEW_BUCKET_NAME"
 npx wrangler d1 delete "$D1_DATABASE_NAME"
 npx wrangler d1 list
 npx wrangler r2 bucket list
 npx wrangler deployments list --config "$REMOTE_CONFIG_PATH"
 ```
 
-Run each command one at a time. The Worker, D1 and R2 names must not appear in the respective outputs.
+Run each command one at a time. The Worker, D1 and both R2 bucket names must not appear in the respective outputs.
