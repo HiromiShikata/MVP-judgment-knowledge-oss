@@ -40,19 +40,22 @@ const png = (width = 1, body = new Uint8Array([0])) => {
 const csv = new TextEncoder().encode("time,value\n1,2\n");
 
 const validCsvOfSize = (size: number) => {
-  const header = "value\n";
-  const firstRows = "1\n2\n";
+  // Every row carries a numeric value in the first column; the padding sits in
+  // a text column so that no value is long enough to overflow to Infinity.
+  const header = "value,note\n";
+  const firstRows = "1,a\n2,b\n";
   const remaining =
     size - new TextEncoder().encode(header + firstRows).byteLength;
   const rowBytes = 1000;
   let count = Math.floor(remaining / rowBytes);
   let lastRowBytes = remaining - count * rowBytes;
-  if (lastRowBytes === 1) {
+  if (lastRowBytes > 0 && lastRowBytes < 3) {
     count -= 1;
     lastRowBytes += rowBytes;
   }
-  const longRow = `${"1".repeat(rowBytes - 1)}\n`;
-  const lastRow = lastRowBytes === 0 ? "" : `${"1".repeat(lastRowBytes - 1)}\n`;
+  const longRow = `1,${"x".repeat(rowBytes - 3)}\n`;
+  const lastRow =
+    lastRowBytes === 0 ? "" : `1,${"x".repeat(lastRowBytes - 3)}\n`;
   const rows = lastRow + longRow.repeat(count);
   return new TextEncoder().encode(header + firstRows + rows);
 };
@@ -105,6 +108,14 @@ const createAttachmentConsultation = async () => {
 };
 
 describe("consultation attachment REST API", () => {
+  // The consultation with one image and one CSV is read-only in the download
+  // test, so it is created once for the file instead of once per test.
+  let sharedAttachmentConsultation:
+    | ReturnType<typeof createAttachmentConsultation>
+    | undefined;
+  const attachmentConsultationOnce = () =>
+    (sharedAttachmentConsultation ??= createAttachmentConsultation());
+
   it("matches all visible organizations for an empty multipart organization choice", async () => {
     let matchingCalls = 0;
     const fixture = await createApiFixture({
@@ -363,27 +374,35 @@ describe("consultation attachment REST API", () => {
     expect(six.status).toBe(400);
   });
 
-  it("rejects more than 20 MiB in total", async () => {
+  it("accepts four images of 4.5 MiB each in one request", async () => {
     const fixture = await createConsultationUser(
-      `limits-${crypto.randomUUID()}@example.com`,
+      `limits-four-${crypto.randomUUID()}@example.com`,
     );
+    const largePng = png(1, new Uint8Array(4.5 * 1024 * 1024 - 24));
     const four = await multipart(
       fixture.app,
       fixture.userCookie,
       Array.from({ length: 4 }, (_, index) => ({
         name: `large-${index}.png`,
         type: "image/png",
-        bytes: png(1, new Uint8Array(4.5 * 1024 * 1024 - 24)),
+        bytes: largePng,
       })),
     );
     expect(four.status).toBe(201);
+  });
+
+  it("rejects more than 20 MiB in total", async () => {
+    const fixture = await createConsultationUser(
+      `limits-${crypto.randomUUID()}@example.com`,
+    );
+    const largePng = png(1, new Uint8Array(4.5 * 1024 * 1024 - 24));
     const total = await multipart(
       fixture.app,
       fixture.userCookie,
       Array.from({ length: 5 }, (_, index) => ({
         name: `large-${index}.png`,
         type: "image/png",
-        bytes: png(1, new Uint8Array(4.5 * 1024 * 1024 - 24)),
+        bytes: largePng,
       })),
     );
     expect(total.status).toBe(400);
@@ -391,7 +410,7 @@ describe("consultation attachment REST API", () => {
   });
 
   it("opens an attachment for the asker with private no-store caching", async () => {
-    const { app, userCookie, body } = await createAttachmentConsultation();
+    const { app, userCookie, body } = await attachmentConsultationOnce();
     const response = await call(
       app,
       userCookie,

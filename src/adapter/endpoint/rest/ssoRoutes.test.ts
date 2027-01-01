@@ -297,6 +297,15 @@ const challengeIssued = (response: Response): boolean =>
 
 describe("OpenID Connect sign-in", () => {
   let provider: Provider;
+  let sharedFixture: ReturnType<typeof createFixture> | undefined;
+  // Bootstrapping two tenants is the expensive part of a fixture. The tests
+  // that use this helper only need a registered member, a tenant and a fresh
+  // login attempt each, and they all share the same fixed clock, so they reuse
+  // one fixture per file instead of bootstrapping it again for every test.
+  const sharedFixtureOnce = () =>
+    (sharedFixture ??= createFixture(
+      new TestClock(new Date("2026-03-01T00:00:00.000Z")),
+    ));
 
   beforeEach(async () => {
     provider = await createFakeProvider();
@@ -308,9 +317,7 @@ describe("OpenID Connect sign-in", () => {
   });
 
   it("signs in a registered user whose e-mail is verified by the provider", async () => {
-    const { app } = await createFixture(
-      new TestClock(new Date("2026-03-01T00:00:00.000Z")),
-    );
+    const { app } = await sharedFixtureOnce();
     const { state, code, cookie } = await beginAndConsent(
       app,
       provider,
@@ -321,9 +328,7 @@ describe("OpenID Connect sign-in", () => {
   });
 
   it("refuses an unregistered user without a session", async () => {
-    const { app } = await createFixture(
-      new TestClock(new Date("2026-03-01T00:00:00.000Z")),
-    );
+    const { app } = await sharedFixtureOnce();
     const { state, code, cookie } = await beginAndConsent(
       app,
       provider,
@@ -384,9 +389,7 @@ describe("OpenID Connect sign-in", () => {
   });
 
   it("refuses a second callback that reuses a state", async () => {
-    const { app } = await createFixture(
-      new TestClock(new Date("2026-03-01T00:00:00.000Z")),
-    );
+    const { app } = await sharedFixtureOnce();
     const first = await beginAndConsent(app, provider, MEMBER_EMAIL);
     expect(
       hasSessionCookie(
