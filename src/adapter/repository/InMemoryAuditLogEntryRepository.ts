@@ -30,6 +30,7 @@ export class InMemoryAuditLogEntryRepository
       documents: [],
       judgmentCases: [],
       consultations: [],
+      consultationAttachments: [],
     },
   ) {}
 

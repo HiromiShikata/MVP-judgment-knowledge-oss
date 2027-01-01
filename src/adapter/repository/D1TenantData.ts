@@ -40,6 +40,21 @@ const rowsTable = (
 export const tenantTablePlans: TenantTablePlan[] = [
   rowsTable("uploaded_file", ["document_id"], DOCUMENTS_OF_TENANT),
   rowsTable(
+    "consultation_attachment",
+    [
+      "id",
+      "tenant_id",
+      "consultation_id",
+      "judgment_case_id",
+      "kind",
+      "file_name",
+      "media_type",
+      "byte_size",
+      "created_at",
+    ],
+    TENANT,
+  ),
+  rowsTable(
     "judgment_case_decider",
     ["judgment_case_id", "decider_id"],
     JUDGMENT_CASES_OF_TENANT,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Consultation } from "../../../domain/entity/Consultation.js";
+import type { ConsultationAttachment } from "../../../domain/entity/ConsultationAttachment.js";
 import type { Document } from "../../../domain/entity/Document.js";
 import type { JudgmentCase } from "../../../domain/entity/JudgmentCase.js";
 import type { Organization } from "../../../domain/entity/Organization.js";
@@ -78,6 +79,9 @@ class TestClock implements Clock {
 const documentBytes = (tenantId: string): Uint8Array =>
   new TextEncoder().encode(`original pdf bytes of ${tenantId}\u0000\u00ff`);
 
+const attachmentBytes = (tenantId: string): Uint8Array =>
+  new TextEncoder().encode(`"original csv of ${tenantId}",\u00ff\n1,2\n`);
+
 const tenantRows = (tenantId: string) => {
   const organization: Organization = {
     id: `org-${tenantId}`,
@@ -139,7 +143,27 @@ const tenantRows = (tenantId: string) => {
     recordedJudgment: null,
     createdAt: "2026-01-05T00:00:00.000Z",
   };
-  return { organization, role, member, document, judgmentCase, consultation };
+  const attachment: ConsultationAttachment = {
+    id: `attachment-${tenantId}`,
+    tenantId,
+    consultationId: consultation.id,
+    judgmentCaseId: null,
+    kind: "csv",
+    fileName: `添付-${tenantId}.csv`,
+    mediaType: "text/csv",
+    byteSize: attachmentBytes(tenantId).length,
+    storageKey: `attachments/${tenantId}/attachment-${tenantId}`,
+    createdAt: "2026-01-05T00:00:00.000Z",
+  };
+  return {
+    organization,
+    role,
+    member,
+    document,
+    judgmentCase,
+    consultation,
+    attachment,
+  };
 };
 
 const subscription = (
@@ -180,9 +204,12 @@ const createFixture = async (options: {
     documents: [a.document, b.document],
     cases: [a.judgmentCase, b.judgmentCase],
     consultations: [a.consultation, b.consultation],
+    attachments: [a.attachment, b.attachment],
     files: new Map([
       [a.document.id, documentBytes("tenant-a")],
       [b.document.id, documentBytes("tenant-b")],
+      [a.attachment.storageKey, attachmentBytes("tenant-a")],
+      [b.attachment.storageKey, attachmentBytes("tenant-b")],
     ]),
     ...(options.tenantData ? { tenantData: options.tenantData } : {}),
   });
@@ -331,6 +358,62 @@ describe("GET /api/tenant-export", () => {
     expect(response.status).toBe(200);
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect(Array.from(bytes)).toEqual(Array.from(documentBytes("tenant-a")));
+  });
+
+  it("lists the own tenant's consultation attachment rows without the storage key", async () => {
+    const { app } = await createFixture({
+      productName: "判断ナレッジ",
+      tenantDataDeletionEnabled: false,
+      clock: new TestClock(new Date("2026-02-01T00:00:00.000Z")),
+    });
+    const cookie = await ownerCookie(app, "tenant-a");
+    const response = await call(app, cookie, "GET", "/api/tenant-export");
+    expect(response.status).toBe(200);
+    const data = JSON.parse(await response.text());
+    expect(data.consultation_attachment).toEqual([
+      expect.objectContaining({
+        id: "attachment-tenant-a",
+        fileName: "添付-tenant-a.csv",
+        mediaType: "text/csv",
+        byteSize: attachmentBytes("tenant-a").length,
+      }),
+    ]);
+    expect(JSON.stringify(data)).not.toContain("attachments/tenant-a");
+  });
+
+  it("downloads the original bytes of an attachment of the own tenant from the export", async () => {
+    const { app } = await createFixture({
+      productName: "判断ナレッジ",
+      tenantDataDeletionEnabled: false,
+      clock: new TestClock(new Date("2026-02-01T00:00:00.000Z")),
+    });
+    const cookie = await ownerCookie(app, "tenant-a");
+    const response = await call(
+      app,
+      cookie,
+      "GET",
+      "/api/tenant-export/consultation-attachments/attachment-tenant-a",
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/csv");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(Array.from(bytes)).toEqual(Array.from(attachmentBytes("tenant-a")));
+  });
+
+  it("answers 404 for an attachment of another tenant", async () => {
+    const { app } = await createFixture({
+      productName: "判断ナレッジ",
+      tenantDataDeletionEnabled: false,
+      clock: new TestClock(new Date("2026-02-01T00:00:00.000Z")),
+    });
+    const cookie = await ownerCookie(app, "tenant-a");
+    const response = await call(
+      app,
+      cookie,
+      "GET",
+      "/api/tenant-export/consultation-attachments/attachment-tenant-b",
+    );
+    expect(response.status).toBe(404);
   });
 
   it("answers 404 for a file of another tenant", async () => {

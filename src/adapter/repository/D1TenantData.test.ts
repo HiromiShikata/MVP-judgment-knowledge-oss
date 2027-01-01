@@ -18,6 +18,7 @@ const createSqliteDatabase = (): DatabaseSync => {
   const database = new DatabaseSync(":memory:");
   database.exec(migrationSql("0001_init.sql"));
   database.exec(migrationSql("0002_runtime.sql"));
+  database.exec(migrationSql("0003_attachments.sql"));
   database.exec(migrationSql("0003_paid_saas.sql"));
   return database;
 };
@@ -172,6 +173,26 @@ describe("D1TenantData", () => {
       "PASSWORD_HASH_OTHER",
     ])
       expect(json).not.toContain(otherTenantValue);
+  });
+
+  it("exports the attachment rows of the tenant without the storage key, and deletes them with the tenant", async () => {
+    const database = createSqliteDatabase();
+    seedTwoTenants(database);
+    database.exec(`
+      INSERT INTO consultation_attachment (id, tenant_id, consultation_id, judgment_case_id, kind, file_name, media_type, byte_size, storage_key, created_at)
+        VALUES ('attachment-1', 'tenant-1', 'consultation-1', NULL, 'csv', 'attachment-one.csv', 'text/csv', 10, 'attachments/tenant-1/attachment-1', '2026-01-05T00:00:00Z');
+    `);
+    const tenantData = new D1TenantData(asD1Database(database));
+    const exported = await tenantData.exportAll("tenant-1");
+    expect(exported.consultation_attachment).toEqual([
+      expect.objectContaining({
+        id: "attachment-1",
+        file_name: "attachment-one.csv",
+      }),
+    ]);
+    expect(JSON.stringify(exported)).not.toContain("attachments/tenant-1");
+    await tenantData.deleteAll("tenant-1");
+    expect(countRows(database, "consultation_attachment", "tenant-1")).toBe(0);
   });
 
   it("deletes every row of the tenant, the tenant and its subscription included, in one batch and leaves the other tenant intact", async () => {

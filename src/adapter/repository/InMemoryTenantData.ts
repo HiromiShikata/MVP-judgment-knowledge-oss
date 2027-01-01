@@ -1,4 +1,5 @@
 import type { Consultation } from "../../domain/entity/Consultation.js";
+import type { ConsultationAttachment } from "../../domain/entity/ConsultationAttachment.js";
 import type { Document } from "../../domain/entity/Document.js";
 import type { JudgmentCase } from "../../domain/entity/JudgmentCase.js";
 import type { Organization } from "../../domain/entity/Organization.js";
@@ -18,6 +19,7 @@ export type InMemoryTenantRecords = {
   documents: Document[];
   judgmentCases: JudgmentCase[];
   consultations: Consultation[];
+  consultationAttachments: ConsultationAttachment[];
 };
 
 const removeWhere = <T>(items: T[], predicate: (item: T) => boolean): void => {
@@ -35,6 +37,7 @@ export class InMemoryTenantData implements TenantDataPort {
       documents: [],
       judgmentCases: [],
       consultations: [],
+      consultationAttachments: [],
     },
   ) {}
 
@@ -46,6 +49,7 @@ export class InMemoryTenantData implements TenantDataPort {
       documents,
       judgmentCases,
       consultations,
+      consultationAttachments,
     } = this.records;
     return {
       user_account: users
@@ -105,6 +109,19 @@ export class InMemoryTenantData implements TenantDataPort {
           recordedJudgment: consultation.recordedJudgment,
           createdAt: consultation.createdAt,
         })),
+      consultation_attachment: consultationAttachments
+        .filter((attachment) => attachment.tenantId === tenantId)
+        .map((attachment) => ({
+          id: attachment.id,
+          tenantId: attachment.tenantId,
+          consultationId: attachment.consultationId,
+          judgmentCaseId: attachment.judgmentCaseId,
+          kind: attachment.kind,
+          fileName: attachment.fileName,
+          mediaType: attachment.mediaType,
+          byteSize: attachment.byteSize,
+          createdAt: attachment.createdAt,
+        })),
     };
   }
 
@@ -116,5 +133,9 @@ export class InMemoryTenantData implements TenantDataPort {
     removeWhere(records.documents, (item) => item.tenantId === tenantId);
     removeWhere(records.judgmentCases, (item) => item.tenantId === tenantId);
     removeWhere(records.consultations, (item) => item.tenantId === tenantId);
+    removeWhere(
+      records.consultationAttachments,
+      (item) => item.tenantId === tenantId,
+    );
   }
 }

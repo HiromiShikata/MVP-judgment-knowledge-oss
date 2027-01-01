@@ -47,15 +47,22 @@ const deleteTenantData = async (
   dependencies: AppDependencies,
   subscription: TenantSubscription,
 ): Promise<void> => {
-  const documentIds = await listAllDocumentIds(
-    dependencies,
-    subscription.tenantId,
-  );
+  const tenantId = subscription.tenantId;
+  const attachments =
+    await dependencies.consultationAttachmentRepository.listByTenant(tenantId);
+  for (const attachment of attachments)
+    await dependencies.fileStorage.deleteFile(attachment.storageKey);
+  const documentIds = await listAllDocumentIds(dependencies, tenantId);
   for (const documentId of documentIds)
     await dependencies.fileStorage.deleteFile(documentId);
-  await dependencies.tenantData.deleteAll(subscription.tenantId);
+  for (const attachment of attachments)
+    await dependencies.consultationAttachmentRepository.delete(
+      tenantId,
+      attachment.id,
+    );
+  await dependencies.tenantData.deleteAll(tenantId);
   await dependencies.tenantSubscriptionRepository.deleteTenantSubscription(
-    subscription.tenantId,
+    tenantId,
   );
 };
 
