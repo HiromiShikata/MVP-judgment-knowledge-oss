@@ -16,9 +16,9 @@ const createSqliteDatabase = (): DatabaseSync => {
   for (const name of [
     "0001_init.sql",
     "0002_runtime.sql",
-    "0003_paid_saas.sql",
-    "0004_pending_subscription_plan.sql",
-    "0005_subscription_state_observed_at.sql",
+    "0009_paid_saas.sql",
+    "0010_pending_subscription_plan.sql",
+    "0011_subscription_state_observed_at.sql",
   ])
     database.exec(migrationSql(name));
   database.exec(

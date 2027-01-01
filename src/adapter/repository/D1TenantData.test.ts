@@ -19,7 +19,7 @@ const createSqliteDatabase = (): DatabaseSync => {
   database.exec(migrationSql("0001_init.sql"));
   database.exec(migrationSql("0002_runtime.sql"));
   database.exec(migrationSql("0003_attachments.sql"));
-  database.exec(migrationSql("0003_paid_saas.sql"));
+  database.exec(migrationSql("0009_paid_saas.sql"));
   return database;
 };
 
