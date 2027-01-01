@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 import { Button, Card, Input } from "../../../../adapter/presentation/ui";
 
 export type SignupVerifyValues = {
@@ -16,6 +16,8 @@ export function SignupVerifyForm({
   error: string | null;
   onSubmit: (values: SignupVerifyValues) => void;
 }) {
+  const [terms, setTerms] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
   return (
     <Card className="login-card">
       <h1>組織と利用者の登録</h1>
@@ -62,7 +64,39 @@ export function SignupVerifyForm({
             required
           />
         </label>
-        <Button type="submit" disabled={submitting}>
+        <label className="agreement-check">
+          <input
+            type="checkbox"
+            name="terms"
+            checked={terms}
+            onChange={(event) => setTerms(event.currentTarget.checked)}
+          />
+          <span>
+            <a href="/legal/termsOfService" target="_blank" rel="noreferrer">
+              利用規約
+            </a>
+            に同意します
+          </span>
+        </label>
+        <label className="agreement-check">
+          <input
+            type="checkbox"
+            name="privacy"
+            checked={privacy}
+            onChange={(event) => setPrivacy(event.currentTarget.checked)}
+          />
+          <span>
+            <a href="/legal/privacyPolicy" target="_blank" rel="noreferrer">
+              プライバシーポリシー
+            </a>
+            に同意します
+          </span>
+        </label>
+        <Button
+          type="submit"
+          className="primary signup-main-button"
+          disabled={!terms || !privacy || submitting}
+        >
           登録する
         </Button>
       </form>

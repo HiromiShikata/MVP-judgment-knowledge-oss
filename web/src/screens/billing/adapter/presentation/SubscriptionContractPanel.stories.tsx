@@ -44,6 +44,7 @@ const viewOf = (
   usage,
   accessMode: "full",
   dataDeletionDate: null,
+  contactEmail: null,
   ...overrides,
 });
 
@@ -51,6 +52,7 @@ const meta = {
   title: "Billing/SubscriptionContractPanel",
   component: SubscriptionContractPanel,
   args: {
+    contactEmail: "support@example.test",
     busy: false,
     actionError: null,
     onCheckout: () => undefined,

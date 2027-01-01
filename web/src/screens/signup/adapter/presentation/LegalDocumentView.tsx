@@ -1,5 +1,9 @@
 import { Card } from "../../../../adapter/presentation/ui";
-import { type MarkdownBlock, parseMarkdownBlocks } from "./markdownBlocks";
+import {
+  type MarkdownBlock,
+  parseMarkdownBlocks,
+  withoutLeadingTitle,
+} from "./markdownBlocks";
 
 const renderBlock = (block: MarkdownBlock, index: number) => {
   if (block.kind === "heading") {
@@ -15,7 +19,11 @@ const renderBlock = (block: MarkdownBlock, index: number) => {
         ))}
       </ul>
     );
-  return <p key={index}>{block.text}</p>;
+  return (
+    <p key={index} className="legal-paragraph">
+      {block.text}
+    </p>
+  );
 };
 
 export function LegalDocumentView({
@@ -27,11 +35,12 @@ export function LegalDocumentView({
   version: string;
   bodyMarkdown: string;
 }) {
+  const blocks = withoutLeadingTitle(parseMarkdownBlocks(bodyMarkdown), title);
   return (
     <Card className="legal-document">
       <h1>{title}</h1>
       <p className="muted">版 {version}</p>
-      {parseMarkdownBlocks(bodyMarkdown).map(renderBlock)}
+      {blocks.map(renderBlock)}
     </Card>
   );
 }

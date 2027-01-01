@@ -1433,7 +1433,7 @@ table.t tr.empty td {
   padding: 24px;
 }
 .login-card {
-  width: 360px;
+  width: min(360px, 100%);
   padding: 28px;
 }
 .login-card h1 {
@@ -1662,4 +1662,91 @@ main.content {
   .signup-page {
     padding: 24px 16px;
   }
+}
+
+.login-card .agreement-check {
+  display: flex;
+  grid-template-columns: none;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.login-card .agreement-check input {
+  margin-top: 3px;
+}
+.contact-line {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-choice {
+  width: min(1080px, 100%);
+}
+.plan-list dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+}
+.plan-list dd {
+  margin: 0;
+}
+.signup-confirmation {
+  width: min(560px, 100%);
+}
+.confirm-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+}
+.confirm-facts dt {
+  font-weight: 600;
+}
+.confirm-facts dd {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 560px) {
+  .confirm-facts {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 16px;
+  }
+  .confirm-facts dd {
+    margin: 0;
+  }
+}
+.legal-paragraph {
+  white-space: pre-line;
+}
+.totp-enrollment {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+}
+.totp-enrollment h2 {
+  margin: 0;
+}
+.totp-qr {
+  display: block;
+  width: 200px;
+  height: 200px;
+  max-width: 100%;
+}
+.totp-enrollment dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.totp-enrollment dt {
+  font-weight: 600;
+}
+.totp-enrollment dd {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.totp-enrollment form {
+  display: grid;
+  gap: 12px;
 }

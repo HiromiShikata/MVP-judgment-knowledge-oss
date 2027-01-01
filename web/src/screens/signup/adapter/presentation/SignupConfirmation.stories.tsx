@@ -7,6 +7,7 @@ const meta = {
   component: SignupConfirmation,
   args: {
     plan: signupPlanFixture,
+    contactEmail: "support@example.test",
     submitting: false,
     error: null,
     onStart: () => undefined,

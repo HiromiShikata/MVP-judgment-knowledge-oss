@@ -42,7 +42,7 @@
 }
 
 .billing-fact dt {
-  color: #777;
+  color: #666;
   font-size: 14px;
 }
 
@@ -110,4 +110,9 @@
   .billing-actions .button {
     width: 100%;
   }
+}
+
+.billing-cancel-note {
+  margin: 0;
+  color: #666;
 }

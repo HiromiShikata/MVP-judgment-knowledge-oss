@@ -13,7 +13,6 @@ export { SubscriptionPage } from "./screens/billing/index";
 export { TenantExportPage } from "./screens/lifecycle/index";
 export {
   LegalPage,
-  SignupAgreementPage,
   SignupConfirmPage,
   SignupPage,
   SignupPlanPage,

@@ -1,3 +1,4 @@
+import { ContactLine } from "../../../../adapter/presentation/ContactLine";
 import { UsageLimitMeter } from "../../../usage/adapter/presentation/UsageLimitMeter";
 import {
   type ContractNotice,
@@ -8,6 +9,7 @@ import "./SubscriptionContractPanel.css";
 
 export type SubscriptionContractPanelProps = {
   model: SubscriptionContractModel;
+  contactEmail: string | null;
   busy: boolean;
   actionError: string | null;
   onCheckout: () => void;
@@ -39,6 +41,7 @@ const NOTICE_TEXT: Record<
 
 export function SubscriptionContractPanel({
   model,
+  contactEmail,
   busy,
   actionError,
   onCheckout,
@@ -107,10 +110,16 @@ export function SubscriptionContractPanel({
           >
             {model.canOpenInvoice
               ? "支払いカードを変更する"
-              : "支払いと契約を管理"}
+              : "支払いと契約を管理・解約"}
           </button>
         )}
       </div>
+      {model.canOpenPortal && (
+        <p className="billing-cancel-note">
+          解約は「支払いと契約を管理・解約」から、決済サービスの画面で行えます。解約しても、支払い済みの期間の末まで使えます。
+        </p>
+      )}
+      <ContactLine email={contactEmail} />
       {actionError !== null && (
         <p role="alert" className="billing-error">
           {actionError}

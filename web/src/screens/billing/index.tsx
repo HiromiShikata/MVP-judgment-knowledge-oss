@@ -10,6 +10,7 @@ export function SubscriptionPage() {
       {contract.view !== null ? (
         <SubscriptionContractPanel
           model={subscriptionContractModel(contract.view)}
+          contactEmail={contract.view.contactEmail}
           busy={contract.busy}
           actionError={contract.actionError}
           onCheckout={() => {

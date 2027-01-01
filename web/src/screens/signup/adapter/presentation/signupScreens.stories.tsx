@@ -9,7 +9,6 @@ import { SignupConfirmation } from "./SignupConfirmation";
 import { SignupRequestForm } from "./SignupRequestForm";
 import { SignupVerifyForm } from "./SignupVerifyForm";
 import { SubscriptionPlanChoice } from "./SubscriptionPlanChoice";
-import { TermsAgreementForm } from "./TermsAgreementForm";
 
 const meta = {
   title: "Signup/Screens",
@@ -30,6 +29,8 @@ export const SignupScreen: Story = {
       submitting={false}
       sent={false}
       failed={false}
+      productName="判断ナレッジ"
+      contactEmail="support@example.test"
       onSubmit={() => undefined}
     />
   ),
@@ -60,19 +61,11 @@ export const PlanScreen: Story = {
     />
   ),
 };
-export const AgreementScreen: Story = {
-  render: () => (
-    <TermsAgreementForm
-      submitting={false}
-      error={null}
-      onSubmit={() => undefined}
-    />
-  ),
-};
 export const ConfirmScreen: Story = {
   render: () => (
     <SignupConfirmation
       plan={signupPlanFixture}
+      contactEmail="support@example.test"
       submitting={false}
       error={null}
       onStart={() => undefined}
