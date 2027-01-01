@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   call,
   createApiFixture,
@@ -99,6 +99,86 @@ const createAttachmentConsultation = async () => {
 };
 
 describe("consultation attachment REST API", () => {
+  it("deletes the uploaded object when saving its attachment fails", async () => {
+    const fixture = await createApiFixture();
+    const adminCookie = await loginAs(
+      fixture.app,
+      "admin@example.com",
+      "correct-password-123",
+    );
+    const userCookie = await createUserWithPermissions(
+      fixture.app,
+      adminCookie,
+      {
+        email: `cleanup-${crypto.randomUUID()}@example.com`,
+        permissions,
+        viewableOrganizationNames: [organization],
+        organizationNames: [organization],
+      },
+    );
+    const putFile = vi.spyOn(fixture.dependencies.fileStorage, "putFile");
+    const deleteFile = vi.spyOn(fixture.dependencies.fileStorage, "deleteFile");
+    vi.spyOn(
+      fixture.dependencies.consultationAttachmentRepository,
+      "save",
+    ).mockRejectedValue(new Error("attachment save failed"));
+
+    const response = await multipart(fixture.app, userCookie, [
+      { name: "photo.png", type: "image/png", bytes: png() },
+    ]);
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(putFile).toHaveBeenCalledOnce();
+    expect(deleteFile).toHaveBeenCalledExactlyOnceWith(
+      putFile.mock.calls[0][0],
+    );
+  });
+
+  it("logs cleanup failure without changing the failed-save response status", async () => {
+    const fixture = await createApiFixture();
+    const adminCookie = await loginAs(
+      fixture.app,
+      "admin@example.com",
+      "correct-password-123",
+    );
+    const userCookie = await createUserWithPermissions(
+      fixture.app,
+      adminCookie,
+      {
+        email: `cleanup-error-${crypto.randomUUID()}@example.com`,
+        permissions,
+        viewableOrganizationNames: [organization],
+        organizationNames: [organization],
+      },
+    );
+    vi.spyOn(
+      fixture.dependencies.consultationAttachmentRepository,
+      "save",
+    ).mockRejectedValue(new Error("attachment save failed"));
+    const attachments = [
+      { name: "photo.png", type: "image/png", bytes: png() },
+    ];
+    const failedSave = await multipart(fixture.app, userCookie, attachments);
+    expect(failedSave.status).toBeGreaterThanOrEqual(400);
+    const cleanupError = new Error("delete failed");
+    cleanupError.name = "CleanupError";
+    vi.spyOn(fixture.dependencies.fileStorage, "deleteFile").mockRejectedValue(
+      cleanupError,
+    );
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    try {
+      const response = await multipart(fixture.app, userCookie, attachments);
+      expect(response.status).toBe(failedSave.status);
+      expect(consoleError).toHaveBeenCalledWith(
+        "Attachment cleanup failed:",
+        cleanupError.name,
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("matches all visible organizations for an empty multipart organization choice", async () => {
     let matchingCalls = 0;
     const fixture = await createApiFixture({
