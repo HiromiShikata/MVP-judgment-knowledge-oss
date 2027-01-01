@@ -1,0 +1,118 @@
+.billing-contract {
+  display: grid;
+  gap: 20px;
+  max-width: 880px;
+}
+
+.billing-heading {
+  margin: 0;
+  font-size: 20px;
+}
+
+.billing-notice {
+  border: 2px solid #b3261e;
+  border-radius: 8px;
+  padding: 14px 18px;
+  background: #fff;
+}
+
+.billing-notice h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  color: #b3261e;
+}
+
+.billing-notice p {
+  margin: 0;
+}
+
+.billing-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.billing-fact {
+  background: #fff;
+  border: 1px solid #d9dee3;
+  border-radius: 8px;
+  padding: 12px 16px;
+  min-width: 0;
+}
+
+.billing-fact dt {
+  color: #666;
+  font-size: 14px;
+}
+
+.billing-fact dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.billing-usage {
+  display: grid;
+  gap: 12px;
+}
+
+.billing-usage-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.billing-usage-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.billing-usage-row progress {
+  width: 100%;
+  height: 14px;
+}
+
+.billing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.billing-actions .button {
+  min-height: 44px;
+}
+
+.billing-actions .button:focus-visible,
+.billing-usage-row progress:focus-visible {
+  outline: 3px solid #003f65;
+  outline-offset: 2px;
+}
+
+.billing-error {
+  margin: 0;
+  color: #b3261e;
+}
+
+@media (max-width: 480px) {
+  .billing-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .billing-usage-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .billing-actions .button {
+    width: 100%;
+  }
+}
+
+.billing-cancel-note {
+  margin: 0;
+  color: #666;
+}

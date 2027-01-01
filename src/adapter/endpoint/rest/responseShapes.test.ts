@@ -111,6 +111,7 @@ describe("REST response shapes", () => {
       "permissions",
       "tenant",
       "tenants",
+      "totpEnabled",
       "user",
     ]);
   });
@@ -126,6 +127,7 @@ describe("REST response shapes", () => {
       "permissions",
       "tenant",
       "tenants",
+      "totpEnabled",
       "user",
     ]);
     expect(keys(session.features)).toEqual(["documentExtraction"]);
@@ -148,6 +150,7 @@ describe("REST response shapes", () => {
       "permissions",
       "tenant",
       "tenants",
+      "totpEnabled",
       "user",
     ]);
     expect(keys(me.user)).toEqual(["email", "id", "name", "organizationIds"]);
@@ -163,6 +166,7 @@ describe("REST response shapes", () => {
       "permissions",
       "tenant",
       "tenants",
+      "totpEnabled",
       "user",
     ]);
     expect(keys(meUpdate.user)).toEqual([
@@ -186,7 +190,11 @@ describe("REST response shapes", () => {
     const settings = await (
       await call(app, cookie, "GET", "/api/tenant-settings")
     ).json();
-    expect(keys(settings)).toEqual(["allowedEmailDomain", "loginMethods"]);
+    expect(keys(settings)).toEqual([
+      "allowedEmailDomain",
+      "googleLoginAvailable",
+      "loginMethods",
+    ]);
   });
 
   it("returns the tenant settings keys from PUT /api/tenant-settings", async () => {
@@ -666,6 +674,7 @@ describe("REST response shapes", () => {
       "permissions",
       "tenant",
       "tenants",
+      "totpEnabled",
       "user",
     ]);
   });

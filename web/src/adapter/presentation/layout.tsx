@@ -1,64 +1,58 @@
 import {
   Building2,
   Clock3,
+  CreditCard,
+  Download,
   FileText,
   Gauge,
   Globe2,
   Home,
+  KeyRound,
   List,
+  Lock,
   LogOut,
   Menu,
   MessageCircle,
+  ScrollText,
   Settings,
   Shield,
   Tag,
   UserCircle,
   Users,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Link } from "react-router-dom";
-import type { Session } from "../../shared/session";
+import { type ReactNode, useEffect, useState } from "react";
+import { Link, Navigate } from "react-router-dom";
+import { signedInLandingPath } from "../../screens/signup/domain/signupLanding";
+import type { Session as SessionBase } from "../../shared/session";
+import { useBrandName } from "./brandName";
+import { useProductName } from "./productName";
+import { SessionPermissionsContext } from "./sessionPermissions";
+import { visibleSidebarGroups } from "./sidebarLinks";
 import { Button } from "./ui";
 
-const groups = [
-  { title: "ホーム", links: [["/", "ダッシュボード", Home]] },
-  {
-    title: "相談",
-    links: [
-      ["/consultations/new", "相談", MessageCircle],
-      ["/consultations", "相談の履歴", Clock3],
-    ],
-  },
-  {
-    title: "知識",
-    links: [
-      ["/judgment-cases", "判断の事例", List],
-      ["/judgment-criteria", "判断軸", Tag],
-      ["/documents", "資料", FileText],
-    ],
-  },
-  {
-    title: "管理",
-    links: [
-      ["/users", "利用者", Users],
-      ["/organizations", "組織", Building2],
-      ["/roles", "ロール", Shield],
-      ["/settings", "設定", Settings],
-    ],
-  },
-  { title: "運営", links: [["/tenants", "テナント", Globe2]] },
-] as const;
-const requiredPermission: Record<string, string> = {
-  "/consultations/new": "consult",
-  "/consultations": "consult",
-  "/judgment-cases": "viewJudgmentCases",
-  "/judgment-criteria": "viewJudgmentCriteria",
-  "/documents": "registerDocuments",
-  "/users": "manageUsers",
-  "/organizations": "manageOrganizations",
-  "/roles": "manageUsers",
-  "/settings": "manageTenantSettings",
-  "/tenants": "manageTenants",
+const linkIcons: Record<string, typeof Gauge> = {
+  "/": Home,
+  "/consultations/new": MessageCircle,
+  "/consultations": Clock3,
+  "/judgment-cases": List,
+  "/judgment-criteria": Tag,
+  "/documents": FileText,
+  "/users": Users,
+  "/organizations": Building2,
+  "/roles": Shield,
+  "/settings": Settings,
+  "/tenants": Globe2,
+  "/account-security": Lock,
+  "/subscription": CreditCard,
+  "/usage": Gauge,
+  "/tenant-export": Download,
+  "/sso-settings": KeyRound,
+  "/audit-log": ScrollText,
+};
+
+type Session = SessionBase & {
+  paidSaasEnabled?: boolean;
+  subscriptionStatus?: string | null;
 };
 export function Sidebar({
   open,
@@ -94,31 +88,27 @@ export function Sidebar({
             </select>
           </label>
         )}
-        {groups.map((group) => {
-          const links = group.links.filter(
-            ([to]) =>
-              to === "/" ||
-              session?.isSuperAdmin ||
-              session?.permissions.includes(requiredPermission[to]),
-          );
-          if (!links.length) return null;
-          return (
+        {visibleSidebarGroups(session?.paidSaasEnabled ?? false, session).map(
+          (group) => (
             <div key={group.title}>
               <div className="grp">{group.title}</div>
-              {links.map(([to, label, Icon]) => (
-                <Link
-                  key={to}
-                  to={to}
-                  onClick={onNavigate}
-                  className={pathname === to ? "active" : ""}
-                >
-                  <Icon className="i" aria-hidden="true" />
-                  <span>{label}</span>
-                </Link>
-              ))}
+              {group.links.map(([to, label]) => {
+                const Icon = linkIcons[to];
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    onClick={onNavigate}
+                    className={pathname === to ? "active" : ""}
+                  >
+                    <Icon className="i" aria-hidden="true" />
+                    <span>{label}</span>
+                  </Link>
+                );
+              })}
             </div>
-          );
-        })}
+          ),
+        )}
       </nav>
     </aside>
   );
@@ -134,13 +124,14 @@ export function Header({
   onTenantChange: (tenantId: string) => void;
   onLogout: () => void;
 }) {
+  const brandName = useBrandName();
   return (
     <header className="header top">
       <Button className="menu-button" aria-label="メニュー" onClick={onMenu}>
         <Menu aria-hidden="true" />
       </Button>
       <Link to="/" className="brand">
-        設計判断ライブラリ
+        {brandName}
       </Link>
       <span className="header-spacer spacer" />
       {session?.isSuperAdmin && (
@@ -187,24 +178,32 @@ export function AppLayout({
   onTenantChange: (tenantId: string) => void;
   onLogout: () => void;
 }) {
+  const productName = useProductName();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    document.title = productName;
+  }, [productName]);
+  const landingPath = session === null ? "/" : signedInLandingPath(session);
+  if (landingPath !== "/") return <Navigate to={landingPath} replace />;
   return (
-    <div className="app-shell app">
-      <Header
-        session={session}
-        onMenu={() => setOpen(!open)}
-        onTenantChange={onTenantChange}
-        onLogout={onLogout}
-      />
-      <main className="content">{children}</main>
-      <Sidebar
-        session={session}
-        open={open}
-        pathname={pathname}
-        onTenantChange={onTenantChange}
-        onNavigate={() => setOpen(false)}
-      />
-    </div>
+    <SessionPermissionsContext.Provider value={session?.permissions ?? []}>
+      <div className="app-shell app">
+        <Header
+          session={session}
+          onMenu={() => setOpen(!open)}
+          onTenantChange={onTenantChange}
+          onLogout={onLogout}
+        />
+        <main className="content">{children}</main>
+        <Sidebar
+          session={session}
+          open={open}
+          pathname={pathname}
+          onTenantChange={onTenantChange}
+          onNavigate={() => setOpen(false)}
+        />
+      </div>
+    </SessionPermissionsContext.Provider>
   );
 }
 const icons: Record<string, typeof Gauge> = {

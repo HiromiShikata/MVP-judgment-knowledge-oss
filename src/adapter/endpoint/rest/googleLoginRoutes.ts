@@ -34,13 +34,26 @@ export const googleLoginRoutes = (dependencies: AppDependencies) => {
         cookieValue(c.req.header("cookie") ?? "", "google_state")
       )
         throw new Error("invalid");
-      const token = await googleLoginCallback(dependencies, {
+      const result = await googleLoginCallback(dependencies, {
         code: c.req.query("code") ?? "",
         redirectUri: new URL("/api/auth/google/callback", c.req.url).toString(),
       });
+      if (result.kind === "challenge") {
+        c.header(
+          "set-cookie",
+          `loginChallenge=${result.challengeToken}; HttpOnly; SameSite=Lax; Path=/; Secure`,
+        );
+        c.header(
+          "location",
+          result.purpose === "totp"
+            ? "/login/second-factor"
+            : "/login/enrollment",
+        );
+        return c.body(null, 302);
+      }
       c.header(
         "set-cookie",
-        `session=${token}; HttpOnly; SameSite=Lax; Path=/; Secure`,
+        `session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Secure`,
       );
       c.header("location", "/");
       return c.body(null, 302);

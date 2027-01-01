@@ -33,12 +33,16 @@ export const bootstrapTenant = async (
     "manageUsers",
     "manageOrganizations",
     "manageTenantSettings",
+    "manageSubscription",
+    "viewAuditLog",
+    "exportTenantData",
   ];
   await d.tenantRepository.saveTenant({
     id: input.tenantId,
     name: input.tenantName,
     loginMethods: [...input.loginMethods],
     allowedEmailDomain: null,
+    totpRequired: false,
   });
   const owner = {
     id: `role-owner-${input.tenantId}`,
@@ -48,13 +52,14 @@ export const bootstrapTenant = async (
     tenantId: input.tenantId,
   };
   await d.roleRepository.saveRole(owner);
-  await d.roleRepository.saveRole({
-    id: "role-superAdmin",
-    name: "SuperAdmin",
-    kind: "superAdmin",
-    permissions: ["manageTenants"],
-    tenantId: null,
-  });
+  if ((await d.roleRepository.findRoleById(null, "role-superAdmin")) === null)
+    await d.roleRepository.saveRole({
+      id: "role-superAdmin",
+      name: "SuperAdmin",
+      kind: "superAdmin",
+      permissions: ["manageTenants"],
+      tenantId: null,
+    });
   let provisionedOrganizationId: string | null = null;
   if (input.provisionOrganizationName !== undefined) {
     let organization = await d.organizationRepository.findOrganizationByName(
@@ -74,21 +79,24 @@ export const bootstrapTenant = async (
     }
     provisionedOrganizationId = organization.id;
   }
-  await d.userRepository.saveUser({
-    id: "user-superAdmin",
-    email: input.superAdmin.email,
-    name: input.superAdmin.name,
-    passwordHash: await d.passwordHasher.hash(input.superAdmin.password),
-    status: "active",
-    tenantId: null,
-    roleIds: ["role-superAdmin"],
-    organizationIds: provisionedOrganizationId
-      ? [provisionedOrganizationId]
-      : [],
-    viewableOrganizationIds: provisionedOrganizationId
-      ? [provisionedOrganizationId]
-      : [],
-  });
+  if (
+    (await d.userRepository.findUserByIdInAnyTenant("user-superAdmin")) === null
+  )
+    await d.userRepository.saveUser({
+      id: "user-superAdmin",
+      email: input.superAdmin.email,
+      name: input.superAdmin.name,
+      passwordHash: await d.passwordHasher.hash(input.superAdmin.password),
+      status: "active",
+      tenantId: null,
+      roleIds: ["role-superAdmin"],
+      organizationIds: provisionedOrganizationId
+        ? [provisionedOrganizationId]
+        : [],
+      viewableOrganizationIds: provisionedOrganizationId
+        ? [provisionedOrganizationId]
+        : [],
+    });
   const organizationIds = new Set<string>();
   const documentIdsByUrl = new Map<string, string>();
   for (const [caseIndex, item] of input.seedJudgmentCases.entries()) {

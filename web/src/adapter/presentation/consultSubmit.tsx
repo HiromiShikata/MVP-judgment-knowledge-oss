@@ -1,4 +1,8 @@
 import { Search } from "lucide-react";
+import {
+  paymentRequiredReason,
+  paymentRequiredStatus,
+} from "../repository/apiFailure";
 import { Button } from "./ui";
 
 const genericFailure =
@@ -7,6 +11,7 @@ export function consultationFailureMessage(
   status: number,
   body: { error?: string },
 ): string {
+  if (status === paymentRequiredStatus) return paymentRequiredReason;
   if ((status === 400 || status === 429) && body.error) return body.error;
   return status === 400 ? "入力内容を確認してください" : genericFailure;
 }

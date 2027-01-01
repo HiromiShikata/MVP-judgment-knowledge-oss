@@ -9,12 +9,15 @@ import {
   requireTenantAccess,
   userView,
 } from "./administrationSupport.js";
+import { auditLogRecord } from "./audit/auditLogRecord.js";
+import { assertRoleAssignment } from "./roleAssignmentCheck.js";
 export type UserUpdateInput = {
   name: string;
   password: string | null;
   roleIds: string[];
   organizationIds: string[];
   viewableOrganizationIds: string[];
+  ipAddress: string | null;
 };
 export const userUpdate = async (
   dependencies: AppDependencies,
@@ -36,6 +39,12 @@ export const userUpdate = async (
     !canAssignRoles(auth.user, roles, selectedRoles, auth.permissions)
   )
     throw new ForbiddenError();
+  assertRoleAssignment({
+    enabled: dependencies.paidSaas.enabled,
+    actor: auth,
+    allRoles: roles,
+    roles: selectedRoles,
+  });
   if (input.password !== null) {
     if (input.password.length < 12) throw new BadRequestError();
     user.passwordHash = await dependencies.passwordHasher.hash(input.password);
@@ -45,5 +54,14 @@ export const userUpdate = async (
   user.organizationIds = input.organizationIds;
   user.viewableOrganizationIds = input.viewableOrganizationIds;
   await dependencies.userRepository.updateUser(user);
+  await auditLogRecord(dependencies, {
+    tenantId,
+    actorUserId: auth.user.id,
+    actorEmail: auth.user.email,
+    action: "userUpdated",
+    targetType: "user",
+    targetId: user.id,
+    ipAddress: input.ipAddress,
+  });
   return userView(dependencies, user, roles);
 };

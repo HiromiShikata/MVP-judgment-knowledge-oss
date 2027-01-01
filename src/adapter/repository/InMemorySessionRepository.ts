@@ -32,4 +32,9 @@ export class InMemorySessionRepository implements SessionRepository {
   async deleteSession(tokenHash: string): Promise<void> {
     this.sessions.delete(tokenHash);
   }
+
+  async deleteSessionsByUserId(userId: string): Promise<void> {
+    for (const [tokenHash, session] of this.sessions)
+      if (session.userId === userId) this.sessions.delete(tokenHash);
+  }
 }

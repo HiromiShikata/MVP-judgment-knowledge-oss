@@ -3,6 +3,7 @@ import type {
   AppDependencies,
   PermissionCode,
 } from "../../../domain/usecase/adapter-interface/ports.js";
+import { availablePermissions } from "../../../domain/usecase/permissionList.js";
 import { roleCreate } from "../../../domain/usecase/roleCreate.js";
 import { roleDelete } from "../../../domain/usecase/roleDelete.js";
 import { roleGet } from "../../../domain/usecase/roleGet.js";
@@ -11,25 +12,15 @@ import { roleUpdate } from "../../../domain/usecase/roleUpdate.js";
 import { cookieValue, requestBody, responseError } from "./routeSupport.js";
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
-const permissionCodes: PermissionCode[] = [
-  "viewJudgmentCases",
-  "viewJudgmentCriteria",
-  "consult",
-  "recordJudgment",
-  "registerDocuments",
-  "manageUsers",
-  "manageOrganizations",
-  "manageTenantSettings",
-  "manageTenants",
-];
-const permissions = (value: unknown): PermissionCode[] =>
-  Array.isArray(value)
+const permissions = (enabled: boolean, value: unknown): PermissionCode[] => {
+  const codes = availablePermissions(enabled).map(([code]) => code);
+  return Array.isArray(value)
     ? value.filter(
         (item): item is PermissionCode =>
-          typeof item === "string" &&
-          permissionCodes.some((code) => code === item),
+          typeof item === "string" && codes.some((code) => code === item),
       )
     : [];
+};
 export const rolesRoutes = (dependencies: AppDependencies) => {
   const app = new Hono();
   const token = (cookie: string) => cookieValue(cookie, "session");
@@ -61,7 +52,11 @@ export const rolesRoutes = (dependencies: AppDependencies) => {
       return c.json(
         await roleCreate(dependencies, token(c.req.header("cookie") ?? ""), {
           name: text(body.name),
-          permissions: permissions(body.permissions),
+          permissions: permissions(
+            dependencies.paidSaas.enabled,
+            body.permissions,
+          ),
+          ipAddress: c.req.header("cf-connecting-ip") ?? null,
         }),
         201,
       );
@@ -77,7 +72,14 @@ export const rolesRoutes = (dependencies: AppDependencies) => {
           dependencies,
           token(c.req.header("cookie") ?? ""),
           c.req.param("id"),
-          { name: text(body.name), permissions: permissions(body.permissions) },
+          {
+            name: text(body.name),
+            permissions: permissions(
+              dependencies.paidSaas.enabled,
+              body.permissions,
+            ),
+            ipAddress: c.req.header("cf-connecting-ip") ?? null,
+          },
         ),
       );
     } catch (error) {
@@ -90,6 +92,7 @@ export const rolesRoutes = (dependencies: AppDependencies) => {
         dependencies,
         token(c.req.header("cookie") ?? ""),
         c.req.param("id"),
+        c.req.header("cf-connecting-ip") ?? null,
       );
       return new Response(null, { status: 204 });
     } catch (error) {

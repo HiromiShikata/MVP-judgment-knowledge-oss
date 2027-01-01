@@ -1,3 +1,4 @@
+import { paidPermissionCodes } from "../subscription/paidPermissionCodes.js";
 import type {
   AppDependencies,
   PermissionCode,
@@ -14,14 +15,29 @@ const permissions: [PermissionCode, string, string][] = [
   ["manageOrganizations", "組織の取り込みと変更", "tenant"],
   ["manageTenantSettings", "テナントの設定", "tenant"],
   ["manageTenants", "テナントの管理", "all"],
+  ["manageSubscription", "契約の管理", "tenant"],
+  ["viewAuditLog", "監査ログの閲覧", "tenant"],
+  ["exportTenantData", "データのエクスポート", "tenant"],
 ];
+export const availablePermissions = (
+  paidSaasEnabled: boolean,
+): [PermissionCode, string, string][] =>
+  permissions.filter(
+    ([code]) => paidSaasEnabled || !paidPermissionCodes.includes(code),
+  );
 export const permissionList = async (
   dependencies: AppDependencies,
   token: string,
 ) => {
   const auth = await authenticate(dependencies, token);
   requirePermission(auth, "manageUsers");
-  return permissions.map(([code, label, scope]) => ({ code, label, scope }));
+  return availablePermissions(dependencies.paidSaas.enabled).map(
+    ([code, label, scope]) => ({ code, label, scope }),
+  );
 };
-export const ownerPermissions = (): PermissionCode[] =>
-  permissions.slice(0, 8).map(([code]) => code);
+export const ownerPermissions = (): PermissionCode[] => [
+  ...permissions.slice(0, 8).map(([code]) => code),
+  "manageSubscription",
+  "viewAuditLog",
+  "exportTenantData",
+];

@@ -32,6 +32,7 @@ export const organizationsRoutes = (dependencies: AppDependencies) => {
           dependencies,
           token(c.req.header("cookie") ?? ""),
           text(body.name),
+          c.req.header("cf-connecting-ip") ?? null,
         ),
         201,
       );
@@ -48,6 +49,7 @@ export const organizationsRoutes = (dependencies: AppDependencies) => {
           token(c.req.header("cookie") ?? ""),
           c.req.param("id"),
           text(body.name),
+          c.req.header("cf-connecting-ip") ?? null,
         ),
       );
     } catch (error) {

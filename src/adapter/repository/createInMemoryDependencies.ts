@@ -2,18 +2,37 @@ import type {
   AppDependencies,
   ConsultationMatchingPort,
 } from "../../domain/usecase/adapter-interface/ports.js";
+import { defaultProductName } from "../config/parsePaidSaasConfig.js";
 import { InMemoryPasswordHasher } from "../security/InMemoryPasswordHasher.js";
+import { InMemoryAuditLogEntryRepository } from "./InMemoryAuditLogEntryRepository.js";
+import { InMemoryClock } from "./InMemoryClock.js";
 import { InMemoryConsultationAttachmentRepository } from "./InMemoryConsultationAttachmentRepository.js";
 import { InMemoryConsultationRepository } from "./InMemoryConsultationRepository.js";
 import { InMemoryDocumentRepository } from "./InMemoryDocumentRepository.js";
+import { InMemoryErrorNotificationRepository } from "./InMemoryErrorNotificationRepository.js";
 import { InMemoryFileStorage } from "./InMemoryFileStorage.js";
 import { InMemoryJudgmentCaseRepository } from "./InMemoryJudgmentCaseRepository.js";
 import { InMemoryJudgmentCriterionRepository } from "./InMemoryJudgmentCriterionRepository.js";
+import { InMemoryLegalDocuments } from "./InMemoryLegalDocuments.js";
+import { InMemoryLoginChallengeRepository } from "./InMemoryLoginChallengeRepository.js";
+import { InMemoryMailSender } from "./InMemoryMailSender.js";
+import { InMemoryOidcLoginAttemptRepository } from "./InMemoryOidcLoginAttemptRepository.js";
 import { InMemoryOrganizationRepository } from "./InMemoryOrganizationRepository.js";
+import { InMemoryPasswordResetRequestRepository } from "./InMemoryPasswordResetRequestRepository.js";
 import { InMemoryRoleRepository } from "./InMemoryRoleRepository.js";
+import { InMemorySecretCipher } from "./InMemorySecretCipher.js";
 import { InMemorySessionRepository } from "./InMemorySessionRepository.js";
+import { InMemorySignupRequestRepository } from "./InMemorySignupRequestRepository.js";
+import { InMemoryStripeWebhookEventRepository } from "./InMemoryStripeWebhookEventRepository.js";
+import { InMemoryTenantData } from "./InMemoryTenantData.js";
+import { InMemoryTenantOidcConnectionRepository } from "./InMemoryTenantOidcConnectionRepository.js";
 import { InMemoryTenantRepository } from "./InMemoryTenantRepository.js";
+import { InMemoryTenantSubscriptionRepository } from "./InMemoryTenantSubscriptionRepository.js";
+import { InMemoryTenantUsageRepository } from "./InMemoryTenantUsageRepository.js";
+import { InMemoryTermsAgreementRepository } from "./InMemoryTermsAgreementRepository.js";
+import { InMemoryTokenGenerator } from "./InMemoryTokenGenerator.js";
 import { InMemoryUserRepository } from "./InMemoryUserRepository.js";
+import { InMemoryUserTotpFactorRepository } from "./InMemoryUserTotpFactorRepository.js";
 
 const matcher: ConsultationMatchingPort = {
   async rankJudgmentCases({ situation, candidates, limit }) {
@@ -61,12 +80,28 @@ export const createInMemoryDependencies = (
   const attachments = overrides.attachments ?? [];
   const files = overrides.files ?? new Map<string, Uint8Array>();
   const userRepository = new InMemoryUserRepository(users);
+  const roleRepository = new InMemoryRoleRepository(roles);
+  const tenantRepository = new InMemoryTenantRepository(tenants);
+  const termsAgreementRepository = new InMemoryTermsAgreementRepository();
+  const tenantSubscriptionRepository =
+    new InMemoryTenantSubscriptionRepository();
+  const records = {
+    tenants,
+    users,
+    roles,
+    organizations,
+    documents,
+    judgmentCases: cases,
+    consultations,
+    consultationAttachments: attachments,
+  };
+  const tenantData = new InMemoryTenantData(records);
   const passwordHasher = new InMemoryPasswordHasher();
   return {
     passwordHasher,
     userRepository,
-    roleRepository: new InMemoryRoleRepository(roles),
-    tenantRepository: new InMemoryTenantRepository(tenants),
+    roleRepository,
+    tenantRepository,
     sessionRepository: new InMemorySessionRepository(sessions),
     organizationRepository: new InMemoryOrganizationRepository(
       organizations,
@@ -90,6 +125,49 @@ export const createInMemoryDependencies = (
     documentExtraction: null,
     consultationMatching: matcher,
     googleLogin: null,
+    contactEmail: null,
+    signupRequestRepository: new InMemorySignupRequestRepository([], {
+      tenantRepository,
+      roleRepository,
+      userRepository,
+      tenantSubscriptionRepository,
+      termsAgreementRepository,
+    }),
+    termsAgreementRepository,
+    tenantSubscriptionRepository,
+    tenantUsageRepository: new InMemoryTenantUsageRepository(),
+    passwordResetRequestRepository:
+      new InMemoryPasswordResetRequestRepository(),
+    userTotpFactorRepository: new InMemoryUserTotpFactorRepository(),
+    loginChallengeRepository: new InMemoryLoginChallengeRepository(),
+    tenantOidcConnectionRepository:
+      new InMemoryTenantOidcConnectionRepository(),
+    oidcLoginAttemptRepository: new InMemoryOidcLoginAttemptRepository(),
+    auditLogEntryRepository: new InMemoryAuditLogEntryRepository([], records),
+    errorNotificationRepository: new InMemoryErrorNotificationRepository(),
+    stripeWebhookEventRepository: new InMemoryStripeWebhookEventRepository(),
+    tenantData,
+    clock: new InMemoryClock(new Date("2026-01-01T00:00:00.000Z")),
+    tokenGenerator: new InMemoryTokenGenerator(),
+    secretCipher: new InMemorySecretCipher(),
+    mail: new InMemoryMailSender(),
+    payment: null,
+    oidc: null,
+    legalDocuments: new InMemoryLegalDocuments(),
+    paidSaas: {
+      enabled: false,
+      productName: defaultProductName,
+      plans: [],
+      appBaseUrl: "http://localhost",
+      errorNotificationTo: null,
+      contactEmail: null,
+      tenantDataDeletionEnabled: false,
+      legalVersions: {
+        termsOfService: "test",
+        privacyPolicy: "test",
+        commercialTransactions: "test",
+      },
+    },
     ...overrides,
   };
 };

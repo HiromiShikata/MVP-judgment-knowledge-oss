@@ -23,6 +23,10 @@ export class InMemoryUserRepository implements UserRepository {
     return this.users.find((user) => user.email === email) ?? null;
   }
 
+  async findUserByIdInAnyTenant(id: string): Promise<User | null> {
+    return this.users.find((user) => user.id === id) ?? null;
+  }
+
   async countUsersByRole(tenantId: string, roleId: string): Promise<number> {
     return this.users.filter(
       (user) => user.tenantId === tenantId && user.roleIds.includes(roleId),
@@ -50,6 +54,15 @@ export class InMemoryUserRepository implements UserRepository {
     )
       throw new Error("User already exists");
     this.users.push(user);
+  }
+
+  async saveUserWithinLimit(user: User, userLimit: number): Promise<boolean> {
+    const count = this.users.filter(
+      (item) => item.tenantId === user.tenantId,
+    ).length;
+    if (count >= userLimit) return false;
+    await this.saveUser(user);
+    return true;
   }
 
   async updateUser(user: User): Promise<void> {

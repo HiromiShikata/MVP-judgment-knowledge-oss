@@ -7,6 +7,7 @@ export class DomainError extends Error {
       | "notFound"
       | "conflict"
       | "badRequest"
+      | "tooManyRequests"
       | "unavailable",
   ) {
     super(message);
@@ -33,13 +34,31 @@ export class ConflictError extends DomainError {
     super("Conflict", "conflict");
   }
 }
+export class TermsVersionChangedError extends DomainError {
+  constructor() {
+    super("TermsVersionChanged", "conflict");
+  }
+}
 export class BadRequestError extends DomainError {
   constructor() {
     super("Bad Request", "badRequest");
   }
 }
+export class PasswordLoginRequiredError extends DomainError {
+  constructor() {
+    super(
+      "このサーバーは Google でのログインを使えないため、パスワードを外せません。",
+      "badRequest",
+    );
+  }
+}
 export class UnavailableError extends DomainError {
   constructor() {
     super("Service Unavailable", "unavailable");
+  }
+}
+export class TooManyAttemptsError extends DomainError {
+  constructor() {
+    super("Too many attempts", "tooManyRequests");
   }
 }

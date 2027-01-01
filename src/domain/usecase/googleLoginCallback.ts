@@ -1,4 +1,5 @@
 import { UnauthorizedError } from "../entity/DomainError.js";
+import { requireSecondFactor } from "./accountSecurity/loginChallenge.js";
 import type { AppDependencies } from "./adapter-interface/ports.js";
 import { hashSessionToken } from "./sessionAuth.js";
 export const googleLoginCallback = async (
@@ -19,6 +20,12 @@ export const googleLoginCallback = async (
       ? ((await dependencies.tenantRepository.listTenants())[0] ?? null)
       : null;
   if (!tenant?.loginMethods.includes("google")) throw new UnauthorizedError();
+  const secondFactor = await requireSecondFactor(dependencies, {
+    user,
+    tenant,
+    tenantId: tenant.id,
+  });
+  if (secondFactor.kind === "challenge") return secondFactor;
   const token = crypto.randomUUID();
   await dependencies.sessionRepository.saveSession({
     tokenHash: await hashSessionToken(token),
@@ -26,5 +33,5 @@ export const googleLoginCallback = async (
     tenantId: tenant.id,
     expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
   });
-  return token;
+  return { kind: "session" as const, token };
 };

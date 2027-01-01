@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   call,
   createApiFixture,
@@ -40,14 +40,21 @@ const png = (width = 1, body = new Uint8Array([0])) => {
 const csv = new TextEncoder().encode("time,value\n1,2\n");
 
 const validCsvOfSize = (size: number) => {
-  const header = "value\n";
-  const firstRows = "1\n2\n";
+  const header = "value,note\n";
+  const firstRows = "1,a\n2,b\n";
   const remaining =
     size - new TextEncoder().encode(header + firstRows).byteLength;
-  const rows =
-    remaining % 2 === 0
-      ? "1\n".repeat(remaining / 2)
-      : `10\n${"1\n".repeat((remaining - 3) / 2)}`;
+  const rowBytes = 1000;
+  let count = Math.floor(remaining / rowBytes);
+  let lastRowBytes = remaining - count * rowBytes;
+  if (lastRowBytes > 0 && lastRowBytes < 3) {
+    count -= 1;
+    lastRowBytes += rowBytes;
+  }
+  const longRow = `1,${"x".repeat(rowBytes - 3)}\n`;
+  const lastRow =
+    lastRowBytes === 0 ? "" : `1,${"x".repeat(lastRowBytes - 3)}\n`;
+  const rows = lastRow + longRow.repeat(count);
   return new TextEncoder().encode(header + firstRows + rows);
 };
 
@@ -99,6 +106,11 @@ const createAttachmentConsultation = async () => {
 };
 
 describe("consultation attachment REST API", () => {
+  let sharedAttachmentConsultation:
+    | ReturnType<typeof createAttachmentConsultation>
+    | undefined;
+  const attachmentConsultationOnce = () =>
+    (sharedAttachmentConsultation ??= createAttachmentConsultation());
   it("deletes the uploaded object when saving its attachment fails", async () => {
     const fixture = await createApiFixture();
     const adminCookie = await loginAs(
@@ -343,27 +355,40 @@ describe("consultation attachment REST API", () => {
     expect(await expectNonEmptyError(response)).toContain("8000");
   });
 
-  it("rejects an image over 5 MiB", async () => {
-    const { app, userCookie } = await createConsultationUser(
-      `large-${crypto.randomUUID()}@example.com`,
-    );
-    const valid = await multipart(app, userCookie, [
-      {
-        name: "valid.png",
-        type: "image/png",
-        bytes: png(1, new Uint8Array(5 * 1024 * 1024 - 24)),
-      },
-    ]);
-    expect(valid.status).toBe(201);
-    const response = await multipart(app, userCookie, [
-      {
-        name: "large.png",
-        type: "image/png",
-        bytes: png(1, new Uint8Array(5 * 1024 * 1024 - 23)),
-      },
-    ]);
-    expect(response.status).toBe(400);
-    expect(await expectNonEmptyError(response)).toMatch(/5|MiB/);
+  describe("image size limit", () => {
+    let limit: {
+      app: Awaited<ReturnType<typeof createConsultationUser>>["app"];
+      userCookie: string;
+      underFiveMiB: Uint8Array;
+      overFiveMiB: Uint8Array;
+    };
+
+    beforeAll(async () => {
+      const { app, userCookie } = await createConsultationUser(
+        `large-${crypto.randomUUID()}@example.com`,
+      );
+      limit = {
+        app,
+        userCookie,
+        underFiveMiB: png(1, new Uint8Array(5 * 1024 * 1024 - 24)),
+        overFiveMiB: png(1, new Uint8Array(5 * 1024 * 1024 - 23)),
+      };
+    });
+
+    it("accepts an image just under 5 MiB", async () => {
+      const valid = await multipart(limit.app, limit.userCookie, [
+        { name: "valid.png", type: "image/png", bytes: limit.underFiveMiB },
+      ]);
+      expect(valid.status).toBe(201);
+    });
+
+    it("rejects an image over 5 MiB", async () => {
+      const response = await multipart(limit.app, limit.userCookie, [
+        { name: "large.png", type: "image/png", bytes: limit.overFiveMiB },
+      ]);
+      expect(response.status).toBe(400);
+      expect(await expectNonEmptyError(response)).toMatch(/5|MiB/);
+    });
   });
 
   it.each([
@@ -411,7 +436,7 @@ describe("consultation attachment REST API", () => {
     expect(await expectNonEmptyError(response)).toMatch(/1|MiB/);
   });
 
-  it("rejects more than five files and more than 20 MiB in total", async () => {
+  it("rejects more than five files in one request", async () => {
     const fixture = await createConsultationUser(
       `limits-${crypto.randomUUID()}@example.com`,
     );
@@ -435,31 +460,59 @@ describe("consultation attachment REST API", () => {
       })),
     );
     expect(six.status).toBe(400);
-    const four = await multipart(
-      fixture.app,
-      fixture.userCookie,
-      Array.from({ length: 4 }, (_, index) => ({
-        name: `large-${index}.png`,
-        type: "image/png",
-        bytes: png(1, new Uint8Array(4.5 * 1024 * 1024 - 24)),
-      })),
-    );
-    expect(four.status).toBe(201);
-    const total = await multipart(
-      fixture.app,
-      fixture.userCookie,
-      Array.from({ length: 5 }, (_, index) => ({
-        name: `large-${index}.png`,
-        type: "image/png",
-        bytes: png(1, new Uint8Array(4.5 * 1024 * 1024 - 24)),
-      })),
-    );
-    expect(total.status).toBe(400);
-    expect(await expectNonEmptyError(total)).toMatch(/20|MiB/);
+  });
+
+  describe("four images of 4.5 MiB each in one request", () => {
+    let four: Response;
+
+    beforeAll(async () => {
+      const fixture = await createConsultationUser(
+        `limits-four-${crypto.randomUUID()}@example.com`,
+      );
+      const largePng = png(1, new Uint8Array(4.5 * 1024 * 1024 - 24));
+      four = await multipart(
+        fixture.app,
+        fixture.userCookie,
+        Array.from({ length: 4 }, (_, index) => ({
+          name: `large-${index}.png`,
+          type: "image/png",
+          bytes: largePng,
+        })),
+      );
+    });
+
+    it("accepts four images of 4.5 MiB each in one request", () => {
+      expect(four.status).toBe(201);
+    });
+  });
+
+  describe("more than 20 MiB in total", () => {
+    let total: Response;
+
+    beforeAll(async () => {
+      const fixture = await createConsultationUser(
+        `limits-${crypto.randomUUID()}@example.com`,
+      );
+      const largePng = png(1, new Uint8Array(4.5 * 1024 * 1024 - 24));
+      total = await multipart(
+        fixture.app,
+        fixture.userCookie,
+        Array.from({ length: 5 }, (_, index) => ({
+          name: `large-${index}.png`,
+          type: "image/png",
+          bytes: largePng,
+        })),
+      );
+    });
+
+    it("rejects more than 20 MiB in total", async () => {
+      expect(total.status).toBe(400);
+      expect(await expectNonEmptyError(total)).toMatch(/20|MiB/);
+    });
   });
 
   it("opens an attachment for the asker with private no-store caching", async () => {
-    const { app, userCookie, body } = await createAttachmentConsultation();
+    const { app, userCookie, body } = await attachmentConsultationOnce();
     const response = await call(
       app,
       userCookie,

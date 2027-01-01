@@ -203,3 +203,37 @@ test("redirects when a user creation request receives 401", async ({
   await response;
   await expect(page).toHaveURL(/\/login\?next=%2Fusers/i);
 });
+
+test("shows the organization column on the criteria list", async ({ page }) => {
+  await openLogin(page);
+  await signIn(page, superAdmin.email, superAdmin.password);
+  await page.goto("/judgment-criteria");
+  await expect(
+    page.getByRole("columnheader", { name: "組織", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "資料", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("keeps the password login on the settings screen when this server cannot offer Google", async ({
+  page,
+}) => {
+  await openLogin(page);
+  await signIn(page, owner.email, owner.password);
+  await page.goto("/settings");
+  const settingsCard = page.getByRole("region", { name: "テナントのログイン" });
+  await expect(
+    settingsCard.getByRole("checkbox", { name: "Google", exact: true }),
+  ).toHaveCount(0);
+  const passwordBox = settingsCard.getByRole("checkbox", {
+    name: "パスワード",
+  });
+  await expect(passwordBox).toBeChecked();
+  await expect(passwordBox).toBeDisabled();
+  await expect(
+    settingsCard.getByText(
+      "Google でのログインを使えないため、パスワードは外せません。",
+    ),
+  ).toBeVisible();
+});

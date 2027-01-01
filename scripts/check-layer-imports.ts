@@ -1,6 +1,7 @@
 import { glob, readFile } from "node:fs/promises";
 
-const files = await Array.fromAsync(glob("src/domain/**/*.ts"));
+const files: string[] = [];
+for await (const file of glob("src/domain/**/*.ts")) files.push(file);
 const violations: string[] = [];
 for (const file of files) {
   const source = await readFile(file, "utf8");

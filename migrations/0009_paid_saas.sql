@@ -1,0 +1,18 @@
+ALTER TABLE tenant ADD COLUMN totp_required INTEGER NOT NULL DEFAULT 0;
+UPDATE role SET permissions = json_insert(permissions, '$[#]', 'manageSubscription') WHERE kind = 'owner';
+UPDATE role SET permissions = json_insert(permissions, '$[#]', 'viewAuditLog') WHERE kind = 'owner';
+UPDATE role SET permissions = json_insert(permissions, '$[#]', 'exportTenantData') WHERE kind = 'owner';
+CREATE TABLE signup_request (id TEXT PRIMARY KEY, email TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, consumed_at TEXT);
+CREATE TABLE terms_agreement (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), user_id TEXT NOT NULL REFERENCES user_account(id), terms_of_service_version TEXT NOT NULL, privacy_policy_version TEXT NOT NULL, agreed_at TEXT NOT NULL);
+CREATE INDEX terms_agreement_tenant_idx ON terms_agreement(tenant_id);
+CREATE TABLE tenant_subscription (tenant_id TEXT PRIMARY KEY REFERENCES tenant(id), plan_code TEXT NOT NULL, status TEXT NOT NULL, stripe_customer_id TEXT UNIQUE, stripe_subscription_id TEXT UNIQUE, current_period_start TEXT, current_period_end TEXT, cancel_at_period_end INTEGER NOT NULL DEFAULT 0, started_at TEXT, ended_at TEXT, data_deleted_at TEXT);
+CREATE TABLE tenant_usage_period (tenant_id TEXT NOT NULL REFERENCES tenant(id), period_start TEXT NOT NULL, consultation_count INTEGER NOT NULL DEFAULT 0, document_extraction_count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(tenant_id, period_start));
+CREATE TABLE password_reset_request (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user_account(id), token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, consumed_at TEXT);
+CREATE TABLE user_totp_factor (user_id TEXT PRIMARY KEY REFERENCES user_account(id), encrypted_secret TEXT NOT NULL, confirmed_at TEXT, last_used_time_step INTEGER, failed_attempt_count INTEGER NOT NULL DEFAULT 0, locked_until TEXT, recovery_code_hashes TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE login_challenge (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user_account(id), tenant_id TEXT REFERENCES tenant(id), token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, purpose TEXT NOT NULL);
+CREATE TABLE tenant_oidc_connection (tenant_id TEXT PRIMARY KEY REFERENCES tenant(id), issuer TEXT NOT NULL, client_id TEXT NOT NULL, encrypted_client_secret TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE oidc_login_attempt (state_hash TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), nonce TEXT NOT NULL, code_verifier TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE audit_log_entry (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenant(id), actor_user_id TEXT REFERENCES user_account(id), actor_email TEXT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT, occurred_at TEXT NOT NULL, ip_address TEXT);
+CREATE INDEX audit_log_entry_tenant_occurred_idx ON audit_log_entry(tenant_id, occurred_at);
+CREATE TABLE error_notification (fingerprint TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, first_occurred_at TEXT NOT NULL, notified_at TEXT, summary TEXT NOT NULL, PRIMARY KEY(fingerprint, day));
+CREATE TABLE stripe_webhook_event (event_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, processed_at TEXT);

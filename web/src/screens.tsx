@@ -1,3 +1,30 @@
+export {
+  AccountSecurityPage,
+  LoginEnrollmentPage,
+  LoginSecondFactorPage,
+  PasswordResetConfirmPage,
+  PasswordResetPage,
+} from "./screens/accountSecurity/index";
+export { AuditLogPage } from "./screens/audit/index";
+
+import {
+  LoginAlternatives,
+  LoginLinks,
+} from "./adapter/presentation/loginOptions";
+import { useSignupOffering } from "./screens/signup/adapter/repository/useSignupOffering";
+
+export { SubscriptionPage } from "./screens/billing/index";
+export { TenantExportPage } from "./screens/lifecycle/index";
+export {
+  LegalPage,
+  SignupConfirmPage,
+  SignupPage,
+  SignupPlanPage,
+  SignupVerifyPage,
+} from "./screens/signup/index";
+export { SsoSettingsPage } from "./screens/sso/index";
+export { UsagePage } from "./screens/usage/index";
+
 import {
   AlertCircle,
   BookOpen,
@@ -24,16 +51,19 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
+import { ApiFailureNotice } from "./adapter/presentation/ApiFailureNotice";
 import {
   canReadJudgmentCriteria,
   ownerTenantNameForRow,
   shouldLoadTenants,
 } from "./adapter/presentation/accessGate";
+import { useBrandName } from "./adapter/presentation/brandName";
 import { buildLineChartModel } from "./adapter/presentation/chart";
 import {
   ConsultSubmitButton,
   consultationFailureMessage,
 } from "./adapter/presentation/consultSubmit";
+import { deciderLabel } from "./adapter/presentation/deciderLabel";
 import { DocumentDetailHeader } from "./adapter/presentation/documentDetailHeader";
 import { DocumentExtractionControl } from "./adapter/presentation/documentExtractionControl";
 import { DocumentExtractionNotice } from "./adapter/presentation/documentExtractionNotice";
@@ -42,8 +72,12 @@ import {
   DocumentJudgmentList,
 } from "./adapter/presentation/documentJudgmentList";
 import { DocumentSourceLink } from "./adapter/presentation/documentSourceLink";
+import { FormResultNotice } from "./adapter/presentation/FormResultNotice";
 import { JudgmentCaseContent } from "./adapter/presentation/judgmentCaseContent";
 import { Page } from "./adapter/presentation/layout";
+import { usePaidSaasEnabled } from "./adapter/presentation/productName";
+
+import { useCanManageContract } from "./adapter/presentation/sessionPermissions";
 import {
   Button,
   Card,
@@ -53,20 +87,35 @@ import {
   SearchField,
   Tabs,
 } from "./adapter/presentation/ui";
+import {
+  type ApiFailure,
+  apiFailureMessage,
+  readApiFailure,
+} from "./adapter/repository/apiFailure";
 import { submitConsultation } from "./adapter/repository/consultations";
+import {
+  type FormResult,
+  responseResult,
+  textResult,
+} from "./adapter/repository/formResult";
 import {
   createDocument,
   deleteAttachment,
   redirectUnauthorized,
   useAttachmentRows,
 } from "./adapter/repository/useApi";
+import {
+  loginErrorMessage,
+  passwordLoginFailed,
+} from "./screens/accountSecurity/domain/loginError";
+
 import { apiResultReducer, initialApiResultState } from "./shared/apiResult";
 import { safeNextPath } from "./shared/loginPath";
 
 type ApiResult<T> = {
   data: T;
   loading: boolean;
-  error: string | null;
+  error: ApiFailure | null;
   reload: () => void;
 };
 function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
@@ -75,6 +124,7 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
     initialApiResultState(fallback, path !== null),
   );
   const sequence = useRef(0);
+  const failureStatus = useRef(0);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     if (path === null) {
@@ -83,6 +133,7 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
     }
     sequence.current += 1;
     const current = sequence.current;
+    let responseFailureStatus = 0;
     dispatch({ type: "requested", path, sequence: current });
     fetch(path)
       .then(async (response) => {
@@ -90,14 +141,20 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
           dispatch({ type: "abandoned", path, sequence: current });
           return;
         }
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        } & T;
-        if (!response.ok)
-          throw new Error(body.error ?? "読み込みに失敗しました");
+        if (!response.ok) {
+          const failure = await readApiFailure(
+            response,
+            "読み込みに失敗しました",
+          );
+          responseFailureStatus = failure.status;
+          throw new Error(failure.message);
+        }
+        const body = (await response.json()) as T;
         dispatch({ type: "succeeded", path, sequence: current, data: body });
       })
       .catch((reason: unknown) => {
+        if (current === sequence.current)
+          failureStatus.current = responseFailureStatus;
         dispatch({
           type: "failed",
           path,
@@ -110,7 +167,9 @@ function useApiResult<T>(path: string | null, fallback: T): ApiResult<T> {
   return {
     data: state.data,
     loading: state.loading,
-    error: state.error,
+    error: state.error
+      ? { status: failureStatus.current, message: state.error }
+      : null,
     reload: () => setVersion((value) => value + 1),
   };
 }
@@ -118,21 +177,24 @@ async function request(
   path: string,
   method: string,
   body?: unknown,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; status: number; message: string }> {
   const response = await fetch(path, {
     method,
     headers:
       body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (redirectUnauthorized(response.status)) return { ok: false, message: "" };
+  if (redirectUnauthorized(response.status))
+    return { ok: false, status: response.status, message: "" };
   const result = (await response.json().catch(() => ({}))) as {
     error?: string;
   };
   return {
     ok: response.ok,
-    message:
-      result.error ?? (response.ok ? "保存しました" : "操作に失敗しました"),
+    status: response.status,
+    message: response.ok
+      ? (result.error ?? "保存しました")
+      : apiFailureMessage(response.status, result.error, "操作に失敗しました"),
   };
 }
 export function Search({
@@ -152,9 +214,10 @@ export function State({
   children,
 }: {
   loading: boolean;
-  error: string | null;
+  error: ApiFailure | null;
   children: ReactNode;
 }) {
+  const canManageContract = useCanManageContract();
   if (loading)
     return (
       <Card>
@@ -163,9 +226,7 @@ export function State({
     );
   if (error)
     return (
-      <Card>
-        <p role="alert">{error}</p>
-      </Card>
+      <ApiFailureNotice failure={error} canManageContract={canManageContract} />
     );
   return <>{children}</>;
 }
@@ -234,13 +295,24 @@ export function ListTable({
     </>
   );
 }
-export function LoginPage() {
+export function LoginPage({
+  errorCode = new URLSearchParams(window.location.search).get("error"),
+}: {
+  errorCode?: string | null;
+} = {}) {
   const navigate = useNavigate();
+  const { offering } = useSignupOffering();
+  const paidFeaturesOn = offering !== null;
+  const brandName = useBrandName();
+  const paidSaasEnabled = usePaidSaasEnabled();
   const googleError =
     new URLSearchParams(window.location.search).get("error") === "google";
-  const [error, setError] = useState(
-    new URLSearchParams(window.location.search).has("error") && !googleError,
-  );
+  const [passwordFailed, setPasswordFailed] = useState(false);
+  const errorMessage = passwordFailed
+    ? loginErrorMessage(passwordLoginFailed)
+    : errorCode === null || googleError
+      ? null
+      : loginErrorMessage(errorCode);
   const [googleConfigured, setGoogleConfigured] = useState(false);
   useEffect(() => {
     let active = true;
@@ -262,24 +334,26 @@ export function LoginPage() {
   }, []);
   return (
     <main className="login-screen">
-      <Card className="login-card">
-        <h1>設計判断ライブラリ</h1>
+      <Card
+        className={
+          paidSaasEnabled === true ? "login-card stacked-form" : "login-card"
+        }
+      >
+        <h1>{brandName || "\u00a0"}</h1>
         {googleError && (
           <div role="alert" className="alert">
             Google でログインできませんでした
           </div>
         )}
-        {error && (
+        {errorMessage !== null && (
           <div role="alert" className="alert">
-            メールアドレスまたはパスワードが正しくありません
+            {errorMessage}
           </div>
         )}
-        {googleConfigured && (
-          <>
-            <GoogleLoginButton />
-            <div className="or">または</div>
-          </>
-        )}
+        <LoginAlternatives
+          googleLogin={googleConfigured ? <GoogleLoginButton /> : null}
+          paidFeaturesOn={paidFeaturesOn}
+        />
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -294,11 +368,17 @@ export function LoginPage() {
                   form.elements.namedItem("password") as HTMLInputElement
                 ).value,
               }),
-            }).then((response) =>
-              response.ok
-                ? navigate(safeNextPath(window.location.search))
-                : setError(true),
-            );
+            }).then(async (response) => {
+              if (!response.ok) return setPasswordFailed(true);
+              const body = (await response.json()) as {
+                totpRequired?: boolean;
+                totpEnrollmentRequired?: boolean;
+              };
+              if (body.totpRequired) return navigate("/login/second-factor");
+              if (body.totpEnrollmentRequired)
+                return navigate("/login/enrollment");
+              navigate(safeNextPath(window.location.search));
+            });
           }}
         >
           <label htmlFor="login-email">
@@ -325,6 +405,7 @@ export function LoginPage() {
             ログイン
           </Button>
         </form>
+        <LoginLinks paidFeaturesOn={paidFeaturesOn} />
       </Card>
     </main>
   );
@@ -342,9 +423,10 @@ export function ApiState({
   children,
 }: {
   loading: boolean;
-  error: string | null;
+  error: ApiFailure | null;
   children: ReactNode;
 }) {
+  const canManageContract = useCanManageContract();
   if (loading)
     return (
       <Card>
@@ -353,9 +435,7 @@ export function ApiState({
     );
   if (error)
     return (
-      <Card>
-        <p role="alert">{error}</p>
-      </Card>
+      <ApiFailureNotice failure={error} canManageContract={canManageContract} />
     );
   return <>{children}</>;
 }
@@ -833,7 +913,8 @@ export function ConsultNewPage() {
   const pendingRef = useRef(false);
   const [organizationId, setOrganizationId] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const orgs = useApiResult<{ items: OrganizationItem[]; total: number }>(
     "/api/organizations",
     { items: [], total: 0 },
@@ -881,7 +962,7 @@ export function ConsultNewPage() {
                   if (pendingRef.current) return;
                   pendingRef.current = true;
                   setPending(true);
-                  setError("");
+                  setError(null);
                   const body = attachments.length
                     ? (() => {
                         const data = new FormData();
@@ -902,7 +983,12 @@ export function ConsultNewPage() {
                       if (result.kind === "saved")
                         navigate(`/consultations/${result.id}`);
                       else if (result.kind === "failed")
-                        setError(result.message);
+                        setError(
+                          responseResult(
+                            { status: result.status, message: result.message },
+                            result.message,
+                          ),
+                        );
                     })
                     .finally(() => {
                       pendingRef.current = false;
@@ -941,9 +1027,11 @@ export function ConsultNewPage() {
               </ul>
             )}
             {error && (
-              <p role="alert" className="alert">
-                {error}
-              </p>
+              <FormResultNotice
+                result={error}
+                canManageContract={canManageContract}
+                className="alert"
+              />
             )}
           </Card>
         </div>
@@ -976,12 +1064,13 @@ export function ConsultAnswerPage() {
       recordedJudgment: null,
     },
   );
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const [decision, setDecision] = useState("");
   const [reason, setReason] = useState("");
   const [organizationId, setOrganizationId] = useState("");
   const [criterionIds, setCriterionIds] = useState<string[]>([]);
   const [newCriterionName, setNewCriterionName] = useState("");
-  const [message, setMessage] = useState("");
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const rowsById = useAttachmentRows(attachments);
   const session = useApiResult<{
@@ -1072,7 +1161,9 @@ export function ConsultAnswerPage() {
             {session.loading || organizations.loading ? (
               <p role="status">読み込み中</p>
             ) : session.error || organizations.error ? (
-              <p role="alert">{session.error ?? organizations.error}</p>
+              <p role="alert">
+                {(session.error ?? organizations.error)?.message}
+              </p>
             ) : memberOrganizations.length === 0 ? (
               <JudgmentRecordNoMembershipNotice />
             ) : (
@@ -1116,18 +1207,28 @@ export function ConsultAnswerPage() {
                         : [],
                     },
                   ).then((response) =>
-                    setMessage(response.ok ? "記録しました" : response.message),
+                    setFormResult(
+                      responseResult(
+                        response,
+                        response.ok ? "記録しました" : response.message,
+                      ),
+                    ),
                   );
                 }}
               />
             )}
-            {message && (
-              <p
+            {formResult && (
+              <FormResultNotice
+                result={formResult}
+                canManageContract={canManageContract}
                 role="status"
-                className={message === "記録しました" ? "success" : "alert"}
-              >
-                {message}
-              </p>
+                className={
+                  formResult.kind === "text" &&
+                  formResult.text === "記録しました"
+                    ? "success"
+                    : "alert"
+                }
+              />
             )}
           </Card>
         </div>
@@ -1554,6 +1655,20 @@ export function JudgmentCaseDetailPage() {
                   <dd>{item.decidedOn.slice(0, 10)}</dd>
                 </>
               )}
+              {item.deciders.length > 0 && (
+                <>
+                  <dt>{deciderLabel(item.deciders)}</dt>
+                  <dd>
+                    {item.deciders
+                      .map((decider) =>
+                        decider.name === decider.organizationName
+                          ? decider.name
+                          : `${decider.name}（${decider.organizationName}）`,
+                      )
+                      .join("、")}
+                  </dd>
+                </>
+              )}
             </dl>
             {item.criteria.length > 0 && (
               <>
@@ -1588,21 +1703,31 @@ export function JudgmentCaseDetailPage() {
                 資料
               </h2>
             </div>
-            {item.citation && (
+            {!item.citation && (item.attachments ?? []).length === 0 ? (
+              <p className="muted">資料はありません</p>
+            ) : (
               <>
-                <span className="badge document-title-badge">
-                  {item.citation.documentTitle}
-                </span>
-                <blockquote className="quote">{item.citation.quote}</blockquote>
-                {item.citation.url ? (
-                  <DocumentSourceLink url={item.citation.url} />
-                ) : null}
+                {item.citation && (
+                  <>
+                    <span className="badge document-title-badge">
+                      {item.citation.documentTitle}
+                    </span>
+                    <blockquote className="quote">
+                      {item.citation.quote}
+                    </blockquote>
+                    {item.citation.url ? (
+                      <a className="link" href={item.citation.url}>
+                        原文を開く
+                      </a>
+                    ) : null}
+                  </>
+                )}
+                <AttachmentListContainer
+                  attachments={item.attachments}
+                  rowsById={rowsById}
+                />
               </>
             )}
-            <AttachmentListContainer
-              attachments={item.attachments}
-              rowsById={rowsById}
-            />
           </Card>
         </div>
       </ApiState>
@@ -1657,7 +1782,7 @@ export function CriteriaPage() {
       </div>
       <ApiState loading={result.loading} error={result.error}>
         <ListTable
-          headers={["判断軸", "資料", "事例数(件)"]}
+          headers={["判断軸", "組織", "事例数(件)"]}
           rows={result.data.items
             .filter(
               (item) =>
@@ -1699,10 +1824,11 @@ export function DocumentDialog({
   reload: () => void;
   onSubmit: (
     body: FormData | string,
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{ ok: boolean; status: number; message: string }>;
 }) {
   const [kind, setKind] = useState<"pdf" | "url">("pdf");
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   return (
     <Dialog title="資料を登録" onClose={onClose}>
       <form
@@ -1731,13 +1857,13 @@ export function DocumentDialog({
           void onSubmit(body)
             .then((result) => {
               if (!result.ok) {
-                setMessage(result.message);
+                setFormResult(responseResult(result));
                 return;
               }
               reload();
               onClose();
             })
-            .catch(() => setMessage("登録に失敗しました"));
+            .catch(() => setFormResult(textResult("登録に失敗しました")));
         }}
       >
         <div className="field">
@@ -1786,7 +1912,12 @@ export function DocumentDialog({
             />
           </div>
         )}
-        {message && <p role="alert">{message}</p>}
+        {formResult && (
+          <FormResultNotice
+            result={formResult}
+            canManageContract={canManageContract}
+          />
+        )}
         <Button className="primary" type="submit">
           登録
         </Button>
@@ -2161,11 +2292,11 @@ export function CsvImport({
   onSubmit,
 }: {
   kind: "organizations" | "users";
-  onResult: (message: string) => void;
+  onResult: (result: { status: number; message: string }) => void;
   onSubmit: (
     kind: "organizations" | "users",
     content: string,
-  ) => Promise<{ message: string }>;
+  ) => Promise<{ status: number; message: string }>;
 }) {
   return (
     <div className="csv-import">
@@ -2179,8 +2310,10 @@ export function CsvImport({
           void file
             .text()
             .then((content) => onSubmit(kind, content))
-            .then((result) => onResult(result.message))
-            .catch(() => onResult("読み込みに失敗しました"));
+            .then((result) => onResult(result))
+            .catch(() =>
+              onResult({ status: 0, message: "読み込みに失敗しました" }),
+            );
         }}
       />
       <div className="row-btns">
@@ -2207,9 +2340,10 @@ export function UserForm({
   onSubmit: (
     userId: string | undefined,
     body: unknown,
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{ ok: boolean; status: number; message: string }>;
 }) {
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const [selectedRoles, setSelectedRoles] = useState(
     user?.roles.map((item) => item.id) ?? [],
   );
@@ -2252,10 +2386,17 @@ export function UserForm({
                   onSaved();
                   onClose();
                 })()
-              : setMessage(result.message),
+              : setFormResult(responseResult(result, grantMessage(result))),
           );
         }}
       >
+        {formResult && (
+          <FormResultNotice
+            result={formResult}
+            canManageContract={canManageContract}
+            className="alert"
+          />
+        )}
         <div className="field">
           メール
           <Input
@@ -2327,7 +2468,6 @@ export function UserForm({
               ))}
           </fieldset>
         ))}
-        {message && <p role="alert">{message}</p>}
         <Button className="primary" type="submit">
           {user ? "保存" : "発行"}
         </Button>
@@ -2338,6 +2478,7 @@ export function UserForm({
 export function UsersPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
+  const showGoogleAccount = usePaidSaasEnabled() === false;
   const result = useApiResult<{ items: UserItem[]; total: number }>(
     `/api/users?q=${encodeURIComponent(q)}`,
     { items: [], total: 0 },
@@ -2374,7 +2515,8 @@ export function UsersPage() {
     shouldLoadTenants(session.data.permissions) ? "/api/tenants" : null,
     { items: [], total: 0 },
   );
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const selectedUser = result.data.items.find(
     (item) => item.id === params.get("edit"),
   );
@@ -2419,7 +2561,7 @@ export function UsersPage() {
           className="user-list-table"
           headers={[
             "氏名",
-            "Google アカウント",
+            ...(showGoogleAccount ? ["Google アカウント"] : []),
             "テナント",
             "ロール",
             "所属組織",
@@ -2445,7 +2587,9 @@ export function UsersPage() {
               >
                 {item.name}
               </button>,
-              item.status === "active" ? "登録済み" : "招待済み",
+              ...(showGoogleAccount
+                ? [item.status === "active" ? "登録済み" : "招待済み"]
+                : []),
               session.data.tenant?.name ?? "—",
               item.roles.map((role) => role.name).join("、"),
               item.organizations
@@ -2469,8 +2613,14 @@ export function UsersPage() {
             ])}
         />
       </State>
-      {message && <p role="status">{message}</p>}
-      <Card aria-label="CSV の取り込み">
+      {formResult && (
+        <FormResultNotice
+          result={formResult}
+          canManageContract={canManageContract}
+          role="status"
+        />
+      )}
+      <Card aria-label="CSV の取り込み" className="csv-import-card">
         <div className="card-h">
           <h2>
             <FileText aria-hidden="true" />
@@ -2482,8 +2632,8 @@ export function UsersPage() {
           onSubmit={(kind, content) =>
             request("/api/csv-imports", "POST", { kind, content })
           }
-          onResult={(message) => {
-            setMessage(message);
+          onResult={(csvResult) => {
+            setFormResult(responseResult(csvResult));
             result.reload();
           }}
         />
@@ -2576,9 +2726,10 @@ export function OrganizationForm({
   onSubmit: (
     organizationId: string | undefined,
     name: string,
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{ ok: boolean; status: number; message: string }>;
 }) {
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   return (
     <Dialog
       title={organization ? "組織を編集" : "組織を追加"}
@@ -2597,7 +2748,7 @@ export function OrganizationForm({
                   onSaved();
                   onClose();
                 })()
-              : setMessage(result.message),
+              : setFormResult(responseResult(result)),
           );
         }}
       >
@@ -2610,7 +2761,12 @@ export function OrganizationForm({
             required
           />
         </div>
-        {message && <p role="alert">{message}</p>}
+        {formResult && (
+          <FormResultNotice
+            result={formResult}
+            canManageContract={canManageContract}
+          />
+        )}
         <Button className="primary" type="submit">
           {organization ? "保存" : "追加"}
         </Button>
@@ -2625,7 +2781,8 @@ export function OrganizationsPage() {
     q ? `/api/organizations?q=${encodeURIComponent(q)}` : "/api/organizations",
     { items: [], total: 0 },
   );
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const session = useApiResult<{ tenant: { id: string; name: string } | null }>(
     "/api/session",
     { tenant: null },
@@ -2661,8 +2818,8 @@ export function OrganizationsPage() {
             onSubmit={(kind, content) =>
               request("/api/csv-imports", "POST", { kind, content })
             }
-            onResult={(message) => {
-              setMessage(message);
+            onResult={(csvResult) => {
+              setFormResult(responseResult(csvResult));
               result.reload();
             }}
           />
@@ -2688,8 +2845,12 @@ export function OrganizationsPage() {
               取り込みの結果
             </h2>
           </div>
-          {message ? (
-            <p role="status">{message}</p>
+          {formResult ? (
+            <FormResultNotice
+              result={formResult}
+              canManageContract={canManageContract}
+              role="status"
+            />
           ) : (
             <div className="empty-state">取り込み結果はありません</div>
           )}
@@ -2792,25 +2953,41 @@ const permissionLabels: Record<string, string> = {
   manageTenantSettings: "テナントの設定",
   manageTenants: "テナントの管理",
 };
+const paidPermissionLabels: Record<string, string> = {
+  manageSubscription: "契約の管理",
+  viewAuditLog: "監査ログの閲覧",
+  exportTenantData: "データのエクスポート",
+};
+const grantForbiddenMessage =
+  "この権限を割り当てる権限がありません。管理者に確認してください。";
+function grantMessage(result: { status: number; message: string }): string {
+  return result.status === 403 ? grantForbiddenMessage : result.message;
+}
 export function RolePermissionForm({
   role,
+  paidSaasEnabled,
   onSaved,
   onSubmit,
 }: {
   role: RoleItem;
+  paidSaasEnabled: boolean;
   onSaved: () => void;
   onSubmit: (
     roleId: string,
     body: unknown,
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{ ok: boolean; status: number; message: string }>;
 }) {
   const [selected, setSelected] = useState(role.permissions);
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
+  const labels = paidSaasEnabled
+    ? { ...permissionLabels, ...paidPermissionLabels }
+    : permissionLabels;
   return (
     <Card>
       <h2>{role.name}</h2>
       <fieldset>
-        {Object.entries(permissionLabels).map(([code, label]) => (
+        {Object.entries(labels).map(([code, label]) => (
           <label className="check" key={code}>
             <input
               type="checkbox"
@@ -2837,14 +3014,21 @@ export function RolePermissionForm({
               name: role.name,
               permissions: selected,
             }).then((result) =>
-              result.ok ? onSaved() : setMessage(result.message),
+              result.ok
+                ? onSaved()
+                : setFormResult(responseResult(result, grantMessage(result))),
             );
           }}
         >
           保存
         </Button>
       )}
-      {message && <p role="alert">{message}</p>}
+      {formResult && (
+        <FormResultNotice
+          result={formResult}
+          canManageContract={canManageContract}
+        />
+      )}
     </Card>
   );
 }
@@ -2859,12 +3043,13 @@ export function RolesPage() {
     { items: [], total: 0 },
   );
   const [name, setName] = useState("");
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const [dialogOpen, setDialogOpen] = useState(false);
   const create = () => {
     void request("/api/roles", "POST", { name, permissions: [] }).then(
       (response) => {
-        setMessage(response.message);
+        setFormResult(responseResult(response));
         if (response.ok) {
           setName("");
           result.reload();
@@ -2903,7 +3088,13 @@ export function RolesPage() {
               作成
             </Button>
           </form>
-          {message && <p role="status">{message}</p>}
+          {formResult && (
+            <FormResultNotice
+              result={formResult}
+              canManageContract={canManageContract}
+              role="status"
+            />
+          )}
         </Dialog>
       )}
       <div className="toolbar">
@@ -2957,7 +3148,7 @@ export function RolesPage() {
                       if (!window.confirm("このロールを削除しますか？")) return;
                       void request(`/api/roles/${item.id}`, "DELETE").then(
                         (response) => {
-                          setMessage(response.message);
+                          setFormResult(responseResult(response));
                           if (response.ok) result.reload();
                         },
                       );
@@ -2978,12 +3169,16 @@ export function RolesPage() {
 export function RoleDetailPage() {
   const { roleId } = useParams();
   const result = useApiResult<RoleItem | null>(`/api/roles/${roleId}`, null);
+  const session = useApiResult<{ paidSaasEnabled: boolean }>("/api/session", {
+    paidSaasEnabled: false,
+  });
   return (
     <Page title="ロール">
       <State loading={result.loading} error={result.error}>
         {result.data ? (
           <RolePermissionForm
             role={result.data}
+            paidSaasEnabled={session.data.paidSaasEnabled}
             onSaved={result.reload}
             onSubmit={(roleId, body) =>
               request(`/api/roles/${roleId}`, "PUT", body)
@@ -3015,32 +3210,41 @@ export function SettingsPage() {
   const settings = useApiResult<{
     loginMethods: ("google" | "password")[];
     allowedEmailDomain: string | null;
+    totpRequired?: boolean;
+    googleLoginAvailable?: boolean;
   }>("/api/tenant-settings", {
     loginMethods: ["google", "password"],
     allowedEmailDomain: null,
   });
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const saveName = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = (
       event.currentTarget.elements.namedItem("name") as HTMLInputElement
     ).value;
     void request("/api/me", "PUT", { name }).then((result) =>
-      setMessage(result.message),
+      setFormResult(responseResult(result)),
     );
   };
   const saveSettings = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const methods = ["google", "password"].filter(
-      (method) => (form.elements.namedItem(method) as HTMLInputElement).checked,
+      (method) =>
+        (form.elements.namedItem(method) as HTMLInputElement | null)
+          ?.checked === true,
     ) as ("google" | "password")[];
     const allowedEmailDomain =
       (form.elements.namedItem("domain") as HTMLInputElement).value || null;
+    const totpRequired = (
+      form.elements.namedItem("totpRequired") as HTMLInputElement | null
+    )?.checked;
     void request("/api/tenant-settings", "PUT", {
       loginMethods: methods,
       allowedEmailDomain,
-    }).then((result) => setMessage(result.message));
+      ...(totpRequired === undefined ? {} : { totpRequired }),
+    }).then((result) => setFormResult(responseResult(result)));
   };
   return (
     <Page title="設定">
@@ -3102,31 +3306,56 @@ export function SettingsPage() {
           <form onSubmit={saveSettings}>
             <fieldset>
               <legend>ログイン方法</legend>
-              <div className="field">
-                <label>
-                  <input
-                    name="google"
-                    type="checkbox"
-                    defaultChecked={settings.data.loginMethods.includes(
-                      "google",
-                    )}
-                  />
-                  Google
-                </label>
-              </div>
+              {settings.data.googleLoginAvailable === true && (
+                <div className="field">
+                  <label>
+                    <input
+                      name="google"
+                      type="checkbox"
+                      defaultChecked={settings.data.loginMethods.includes(
+                        "google",
+                      )}
+                    />
+                    Google
+                  </label>
+                </div>
+              )}
               <div className="field">
                 <label>
                   <input
                     name="password"
                     type="checkbox"
+                    disabled={
+                      settings.data.googleLoginAvailable === false &&
+                      settings.data.loginMethods.includes("password")
+                    }
                     defaultChecked={settings.data.loginMethods.includes(
                       "password",
                     )}
                   />
                   パスワード
                 </label>
+                {settings.data.googleLoginAvailable === false &&
+                  settings.data.loginMethods.includes("password") && (
+                    <p className="muted">
+                      Google
+                      でのログインを使えないため、パスワードは外せません。
+                    </p>
+                  )}
               </div>
             </fieldset>
+            {settings.data.totpRequired !== undefined && (
+              <div className="field">
+                <label>
+                  <input
+                    name="totpRequired"
+                    type="checkbox"
+                    defaultChecked={settings.data.totpRequired}
+                  />
+                  二要素認証を全員に必須にする
+                </label>
+              </div>
+            )}
             <div className="field">
               許可するメールドメイン
               <Input
@@ -3139,7 +3368,13 @@ export function SettingsPage() {
               設定を保存
             </Button>
           </form>
-          {message && <p role="status">{message}</p>}
+          {formResult && (
+            <FormResultNotice
+              result={formResult}
+              canManageContract={canManageContract}
+              role="status"
+            />
+          )}
         </Card>
       </div>
     </Page>
@@ -3159,7 +3394,8 @@ export function TenantsPage() {
     "/api/tenants",
     { items: [], total: 0 },
   );
-  const [message, setMessage] = useState("");
+  const [formResult, setFormResult] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const create = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -3172,7 +3408,7 @@ export function TenantsPage() {
         (form.elements.namedItem("password") as HTMLInputElement).value ||
         undefined,
     }).then((response) => {
-      setMessage(response.message);
+      setFormResult(responseResult(response));
       if (response.ok) {
         form.reset();
         result.reload();
@@ -3240,7 +3476,13 @@ export function TenantsPage() {
             作成
           </Button>
         </form>
-        {message && <p role="status">{message}</p>}
+        {formResult && (
+          <FormResultNotice
+            result={formResult}
+            canManageContract={canManageContract}
+            role="status"
+          />
+        )}
       </Card>
     </Page>
   );

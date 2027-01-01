@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { paymentRequiredReason } from "../repository/apiFailure";
 import { submitConsultation as submitConsultationRequest } from "../repository/consultations";
 import {
   ConsultSubmitButton,
@@ -23,6 +24,7 @@ describe("consultation submission", () => {
       [500, { error: "" }, generic],
       [500, {}, generic],
       [503, { error: "Service Unavailable" }, generic],
+      [402, { error: "Payment required" }, paymentRequiredReason],
     ];
     for (const [status, body, expected] of cases)
       expect(consultationFailureMessage(status, body)).toBe(expected);
@@ -41,17 +43,34 @@ describe("consultation submission", () => {
         response: new Response(JSON.stringify({ error: limit }), {
           status: 429,
         }),
-        expected: { kind: "failed", message: limit },
+        expected: { kind: "failed", status: 429, message: limit },
       },
       {
         response: new Response("{}", { status: 400 }),
-        expected: { kind: "failed", message: "入力内容を確認してください" },
+        expected: {
+          kind: "failed",
+          status: 400,
+          message: "入力内容を確認してください",
+        },
       },
       {
         response: new Response(null, { status: 500 }),
-        expected: { kind: "failed", message: generic },
+        expected: { kind: "failed", status: 500, message: generic },
       },
-      { response: null, expected: { kind: "failed", message: generic } },
+      {
+        response: new Response(JSON.stringify({ error: "Payment required" }), {
+          status: 402,
+        }),
+        expected: {
+          kind: "failed",
+          status: 402,
+          message: paymentRequiredReason,
+        },
+      },
+      {
+        response: null,
+        expected: { kind: "failed", status: 0, message: generic },
+      },
     ];
     for (const { response, expected } of cases) {
       const fetchStub = response

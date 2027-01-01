@@ -9,6 +9,10 @@ import {
   requireTenantAccess,
   userView,
 } from "./administrationSupport.js";
+import { auditLogRecord } from "./audit/auditLogRecord.js";
+import { assertRoleAssignment } from "./roleAssignmentCheck.js";
+import { tenantContractLimitFind } from "./usage/tenantContractLimitFind.js";
+import { UsageLimitError } from "./usage/UsageLimitError.js";
 export type UserCreateInput = {
   email: string;
   name: string;
@@ -16,6 +20,7 @@ export type UserCreateInput = {
   roleIds: string[];
   organizationIds: string[];
   viewableOrganizationIds: string[];
+  ipAddress: string | null;
 };
 export const userCreate = async (
   dependencies: AppDependencies,
@@ -38,6 +43,12 @@ export const userCreate = async (
     !canAssignRoles(auth.user, roles, selectedRoles, auth.permissions)
   )
     throw new ForbiddenError();
+  assertRoleAssignment({
+    enabled: dependencies.paidSaas.enabled,
+    actor: auth,
+    allRoles: roles,
+    roles: selectedRoles,
+  });
   const user: User = {
     id: `user-${crypto.randomUUID()}`,
     email: input.email,
@@ -52,6 +63,27 @@ export const userCreate = async (
     organizationIds: input.organizationIds,
     viewableOrganizationIds: input.viewableOrganizationIds,
   };
-  await dependencies.userRepository.saveUser(user);
+  const contract = await tenantContractLimitFind(dependencies, tenantId);
+  if (contract === null) await dependencies.userRepository.saveUser(user);
+  else if (
+    !(await dependencies.userRepository.saveUserWithinLimit(
+      user,
+      contract.plan.userLimit,
+    ))
+  )
+    throw new UsageLimitError(
+      "user",
+      contract.plan.userLimit,
+      contract.periodEnd,
+    );
+  await auditLogRecord(dependencies, {
+    tenantId,
+    actorUserId: auth.user.id,
+    actorEmail: auth.user.email,
+    action: "userCreated",
+    targetType: "user",
+    targetId: user.id,
+    ipAddress: input.ipAddress,
+  });
   return userView(dependencies, user, roles);
 };

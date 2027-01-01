@@ -7,4 +7,7 @@ export type PermissionCode =
   | "manageUsers"
   | "manageOrganizations"
   | "manageTenantSettings"
-  | "manageTenants";
+  | "manageTenants"
+  | "manageSubscription"
+  | "viewAuditLog"
+  | "exportTenantData";

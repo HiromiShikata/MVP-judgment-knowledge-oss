@@ -19,6 +19,7 @@ export const tenantCreate = async (
     name: input.name,
     loginMethods: input.ownerPassword ? ["google", "password"] : ["google"],
     allowedEmailDomain: null,
+    totpRequired: false,
   });
   const role = {
     id: `role-owner-${id}`,

@@ -1,3 +1,4 @@
+import type { ExecutionContext } from "hono";
 import questionText from "../data/demo/question.txt?raw";
 import recordedAnswer from "../data/demo/recorded-answer.json";
 import seedCases from "../data/seed/judgment-cases.json";

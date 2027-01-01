@@ -6,6 +6,7 @@ export interface ConsultationAttachmentRepository {
     tenantId: string,
     id: string,
   ): Promise<ConsultationAttachment | null>;
+  listByTenant(tenantId: string): Promise<ConsultationAttachment[]>;
   listByConsultation(
     tenantId: string,
     consultationId: string,

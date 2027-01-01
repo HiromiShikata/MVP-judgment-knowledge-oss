@@ -1,9 +1,13 @@
 import { BadRequestError } from "../entity/DomainError.js";
-import type { AppDependencies } from "./adapter-interface/ports.js";
+import type { AppDependencies, User } from "./adapter-interface/ports.js";
 import { requireTenantAccess } from "./administrationSupport.js";
+import { auditLogRecord } from "./audit/auditLogRecord.js";
+import { tenantContractLimitFind } from "./usage/tenantContractLimitFind.js";
+import { UsageLimitError } from "./usage/UsageLimitError.js";
 export type CsvImportInput = {
   kind: "organizations" | "users";
   content: string;
+  ipAddress: string | null;
 };
 type CsvRow = {
   line: number;
@@ -31,7 +35,7 @@ export const csvImportCreate = async (
 ): Promise<{ rows: CsvRow[] }> => {
   const permission =
     input.kind === "organizations" ? "manageOrganizations" : "manageUsers";
-  const { tenantId } = await requireTenantAccess(
+  const { auth, tenantId } = await requireTenantAccess(
     dependencies,
     token,
     permission,
@@ -113,7 +117,7 @@ export const csvImportCreate = async (
       continue;
     }
     if (!existing) {
-      await dependencies.userRepository.saveUser({
+      const newUser: User = {
         id: `user-${crypto.randomUUID()}`,
         email,
         name,
@@ -127,7 +131,21 @@ export const csvImportCreate = async (
         viewableOrganizationIds: selectedViews.map(
           (organization) => organization.id,
         ),
-      });
+      };
+      const contract = await tenantContractLimitFind(dependencies, tenantId);
+      if (contract === null)
+        await dependencies.userRepository.saveUser(newUser);
+      else if (
+        !(await dependencies.userRepository.saveUserWithinLimit(
+          newUser,
+          contract.plan.userLimit,
+        ))
+      )
+        throw new UsageLimitError(
+          "user",
+          contract.plan.userLimit,
+          contract.periodEnd,
+        );
       rows.push({ line: index + 2, status: "created", message: null });
       continue;
     }
@@ -154,5 +172,14 @@ export const csvImportCreate = async (
       message: null,
     });
   }
+  await auditLogRecord(dependencies, {
+    tenantId,
+    actorUserId: auth.user.id,
+    actorEmail: auth.user.email,
+    action: "csvImported",
+    targetType: input.kind === "users" ? "user" : "organization",
+    targetId: null,
+    ipAddress: input.ipAddress,
+  });
   return { rows };
 };

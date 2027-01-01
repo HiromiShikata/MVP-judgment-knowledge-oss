@@ -34,12 +34,18 @@ export const tenantSettingsRoutes = (dependencies: AppDependencies) => {
           dependencies,
           cookieValue(c.req.header("cookie") ?? "", "session"),
           {
+            ipAddress: c.req.header("cf-connecting-ip") ?? null,
             loginMethods,
             allowedEmailDomain:
               typeof body.allowedEmailDomain === "string"
                 ? body.allowedEmailDomain
                 : null,
-          } satisfies Pick<Tenant, "loginMethods" | "allowedEmailDomain">,
+            totpRequired:
+              typeof body.totpRequired === "boolean" ? body.totpRequired : null,
+          } satisfies Pick<Tenant, "loginMethods" | "allowedEmailDomain"> & {
+            totpRequired: boolean | null;
+            ipAddress: string | null;
+          },
         ),
       );
     } catch (error) {

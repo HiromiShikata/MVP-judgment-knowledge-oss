@@ -16,18 +16,29 @@ import {
   authenticate,
 } from "../../../domain/usecase/sessionAuth.js";
 import { sessionGet } from "../../../domain/usecase/sessionGet.js";
+import { tenantUsageRun } from "../../../domain/usecase/usage/tenantUsageRun.js";
+import { UsageLimitError } from "../../../domain/usecase/usage/UsageLimitError.js";
 import { AiDailyLimitExceededError } from "../../external/AiDailyLimitExceededError.js";
 import { errorName } from "../../external/WorkersAiDocumentExtractionAdapter.js";
+import { accountSecurityRoutes } from "./accountSecurityRoutes.js";
+import { auditRoutes } from "./auditRoutes.js";
+import { billingRoutes } from "./billingRoutes.js";
 import { csvImportRoutes } from "./csvImportRoutes.js";
 import { googleLoginRoutes } from "./googleLoginRoutes.js";
+import { lifecycleRoutes } from "./lifecycleRoutes.js";
 import { meRoutes } from "./meRoutes.js";
 import { organizationsRoutes } from "./organizationsRoutes.js";
 import { permissionsRoutes } from "./permissionsRoutes.js";
+import { productRoutes } from "./productRoutes.js";
 import { rolesRoutes } from "./rolesRoutes.js";
 import { responseError } from "./routeSupport.js";
 import { sessionRoutes } from "./sessionRoutes.js";
+import { signupRoutes } from "./signupRoutes.js";
+import { ssoRoutes } from "./ssoRoutes.js";
+import { subscriptionGate } from "./subscriptionGate.js";
 import { tenantSettingsRoutes } from "./tenantSettingsRoutes.js";
 import { tenantsRoutes } from "./tenantsRoutes.js";
+import { usageRoutes } from "./usageRoutes.js";
 import { usersRoutes } from "./usersRoutes.js";
 
 type JsonBody = Record<string, unknown>;
@@ -283,6 +294,8 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       return responseError(c, error);
     }
   });
+
+  app.use("*", subscriptionGate(d));
   app.route("/", sessionRoutes(d));
   app.route("/", googleLoginRoutes(d));
   app.route("/", meRoutes(d));
@@ -293,6 +306,14 @@ export const registerRoutes = (d: AppDependencies): Hono => {
   app.route("/", organizationsRoutes(d));
   app.route("/", csvImportRoutes(d));
   app.route("/", tenantsRoutes(d));
+  app.route("/", productRoutes(d));
+  app.route("/", signupRoutes(d));
+  app.route("/", billingRoutes(d));
+  app.route("/", lifecycleRoutes(d));
+  app.route("/", accountSecurityRoutes(d));
+  app.route("/", ssoRoutes(d));
+  app.route("/", auditRoutes(d));
+  app.route("/", usageRoutes(d));
   app.get("/api/judgment-cases", async (c) => {
     const check = await permitted(c, "viewJudgmentCases");
     if (check.response) return check.response;
@@ -496,33 +517,45 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       limit: 10000,
       offset: 0,
     });
-    const matches = await d.consultationMatching.rankJudgmentCases({
-      situation,
-      candidates: await Promise.all(
-        page.items.map(async (item) => ({
-          id: item.id,
-          situation: item.situation,
-          decision: item.decision,
-          reason: item.reason,
-          criteria: await criteriaFor(item),
-          quote: item.quote,
-        })),
-      ),
-      limit: 5,
-      attachments: uploads.map((file, index) =>
-        validation.results[index].kind === "image"
-          ? {
-              kind: "image" as const,
-              mediaType: validation.results[index].mediaType,
-              data: file.bytes,
-            }
-          : {
-              kind: "csv" as const,
-              fileName: file.fileName,
-              text: new TextDecoder().decode(file.bytes),
-            },
-      ),
-    });
+    const matcher = d.consultationMatching;
+    let matches: Awaited<ReturnType<typeof matcher.rankJudgmentCases>>;
+    try {
+      matches = await tenantUsageRun(
+        d,
+        currentTenant.id,
+        "consultation",
+        async () =>
+          matcher.rankJudgmentCases({
+            situation,
+            candidates: await Promise.all(
+              page.items.map(async (item) => ({
+                id: item.id,
+                situation: item.situation,
+                decision: item.decision,
+                reason: item.reason,
+                criteria: await criteriaFor(item),
+                quote: item.quote,
+              })),
+            ),
+            limit: 5,
+            attachments: uploads.map((file, index) =>
+              validation.results[index].kind === "image"
+                ? {
+                    kind: "image" as const,
+                    mediaType: validation.results[index].mediaType,
+                    data: file.bytes,
+                  }
+                : {
+                    kind: "csv" as const,
+                    fileName: file.fileName,
+                    text: new TextDecoder().decode(file.bytes),
+                  },
+            ),
+          }),
+      );
+    } catch (error) {
+      return responseError(c, error);
+    }
     const item = {
       id: `consultation-${crypto.randomUUID()}`,
       tenantId: currentTenant.id,
@@ -1102,15 +1135,28 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     if (check.response) return check.response;
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const result = await documentExtractionStart(d, {
-      tenantId: currentTenant.id,
-      documentId: c.req.param("id"),
-      requester: check.current,
-      isDailyLimitExceeded: (error) =>
-        error instanceof AiDailyLimitExceededError,
-      reportFailure: (error) =>
-        console.error("Document extraction failed:", errorName(error)),
-    });
+    let result: Awaited<ReturnType<typeof documentExtractionStart>>;
+    try {
+      result = await tenantUsageRun(
+        d,
+        currentTenant.id,
+        "documentExtraction",
+        () =>
+          documentExtractionStart(d, {
+            tenantId: currentTenant.id,
+            documentId: c.req.param("id"),
+            requester: check.current,
+            isDailyLimitExceeded: (error) =>
+              error instanceof AiDailyLimitExceededError,
+            reportFailure: (error) =>
+              console.error("Document extraction failed:", errorName(error)),
+          }),
+        (value) => value.kind === "extracted",
+      );
+    } catch (error) {
+      if (error instanceof UsageLimitError) return responseError(c, error);
+      throw error;
+    }
     switch (result.kind) {
       case "notFound":
         return json(c, { error: "Not found" }, 404);

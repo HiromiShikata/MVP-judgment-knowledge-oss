@@ -3,7 +3,13 @@ import type { PermissionCode } from "../entity/Permission.js";
 import type { Role } from "../entity/Role.js";
 import type { AppDependencies } from "./adapter-interface/ports.js";
 import { requireTenantAccess } from "./administrationSupport.js";
-export type RoleCreateInput = { name: string; permissions: PermissionCode[] };
+import { auditLogRecord } from "./audit/auditLogRecord.js";
+import { assertPermissionsHeld } from "./roleAssignmentCheck.js";
+export type RoleCreateInput = {
+  name: string;
+  permissions: PermissionCode[];
+  ipAddress: string | null;
+};
 export const roleCreate = async (
   dependencies: AppDependencies,
   token: string,
@@ -22,6 +28,11 @@ export const roleCreate = async (
     )
   )
     throw new ForbiddenError();
+  assertPermissionsHeld({
+    enabled: dependencies.paidSaas.enabled,
+    actor: auth,
+    permissions: input.permissions,
+  });
   const role: Role = {
     id: `role-${crypto.randomUUID()}`,
     name: input.name,
@@ -30,5 +41,14 @@ export const roleCreate = async (
     tenantId,
   };
   await dependencies.roleRepository.saveRole(role);
+  await auditLogRecord(dependencies, {
+    tenantId,
+    actorUserId: auth.user.id,
+    actorEmail: auth.user.email,
+    action: "roleCreated",
+    targetType: "role",
+    targetId: role.id,
+    ipAddress: input.ipAddress,
+  });
   return { ...role, userCount: 0 };
 };

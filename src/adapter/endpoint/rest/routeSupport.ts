@@ -23,6 +23,7 @@ export const responseError = (context: Context, error: unknown) => {
     notFound: 404,
     conflict: 409,
     badRequest: 400,
+    tooManyRequests: 429,
     unavailable: 503,
   };
   return context.json({ error: error.message }, statuses[error.status]);

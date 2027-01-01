@@ -79,10 +79,18 @@ export const renderWranglerConfig = (input: WranglerConfigInput): string => {
     ),
   };
 
-  config.vars ??= {};
-  config.vars.CONSULTATION_MATCHER = input.consultationMatcher;
-  delete config.vars.AI_DAILY_CONSULTATION_LIMIT;
-  delete config.vars.AI_DAILY_EXTRACTION_LIMIT;
+  const otherVars = Object.fromEntries(
+    Object.entries(config.vars ?? {}).filter(
+      ([key]) =>
+        key !== "CONSULTATION_MATCHER" &&
+        key !== "AI_DAILY_CONSULTATION_LIMIT" &&
+        key !== "AI_DAILY_EXTRACTION_LIMIT",
+    ),
+  );
+  config.vars = {
+    CONSULTATION_MATCHER: input.consultationMatcher,
+    ...otherVars,
+  };
   delete config.ai;
   if (input.consultationMatcher === "workers-ai") {
     config.ai = { binding: "AI" };

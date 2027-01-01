@@ -15,6 +15,7 @@ export const csvImportRoutes = (dependencies: AppDependencies) => {
           {
             kind,
             content: typeof body.content === "string" ? body.content : "",
+            ipAddress: c.req.header("cf-connecting-ip") ?? null,
           },
         ),
       );

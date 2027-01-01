@@ -1,8 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const scriptPath = resolve("scripts/ci-affected-tests.sh");
 
@@ -11,36 +18,60 @@ type TestRepository = {
   baseRef: string;
 };
 
-function createRepository(changedFiles: string[]): TestRepository {
-  const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-"));
-  execFileSync("git", ["init", "--quiet", "-b", "main"], { cwd: path });
-  execFileSync("git", ["config", "user.name", "Test Author"], {
-    cwd: path,
-  });
-  execFileSync("git", ["config", "user.email", "test@example.test"], {
-    cwd: path,
-  });
-  writeFileSync(join(path, "initial.txt"), "initial\n");
-  execFileSync("git", ["add", "initial.txt"], { cwd: path });
-  execFileSync("git", ["commit", "--quiet", "-m", "initial"], {
-    cwd: path,
-  });
-  const baseRef = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: path,
+let baseRepository: TestRepository | undefined;
+
+function gitEnvironment(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  );
+}
+
+function runGit(cwd: string, args: string[]): string {
+  return execFileSync("git", args, {
+    cwd,
     encoding: "utf8",
+    env: gitEnvironment(),
   }).trim();
+}
+
+function createBaseRepository(): TestRepository {
+  const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-base-"));
+  runGit(path, ["init", "--quiet", "-b", "main"]);
+  runGit(path, ["config", "user.name", "Test Author"]);
+  runGit(path, ["config", "user.email", "test@example.test"]);
+  writeFileSync(join(path, "initial.txt"), "initial\n");
+  runGit(path, ["add", "initial.txt"]);
+  runGit(path, ["commit", "--quiet", "-m", "initial"]);
+  const baseRef = runGit(path, ["rev-parse", "HEAD"]);
+  return { path, baseRef };
+}
+
+beforeAll(() => {
+  baseRepository = createBaseRepository();
+});
+
+afterAll(() => {
+  if (baseRepository !== undefined) {
+    rmSync(baseRepository.path, { recursive: true, force: true });
+  }
+});
+
+function createRepository(changedFiles: string[]): TestRepository {
+  if (baseRepository === undefined) {
+    throw new Error("base repository was not created");
+  }
+  const path = mkdtempSync(join(tmpdir(), "ci-affected-tests-"));
+  cpSync(baseRepository.path, path, { recursive: true });
   for (const filePath of changedFiles) {
     const fileDirectory = join(path, filePath, "..");
     mkdirSync(fileDirectory, { recursive: true });
     writeFileSync(join(path, filePath), "changed\n");
   }
   if (changedFiles.length > 0) {
-    execFileSync("git", ["add", "."], { cwd: path });
-    execFileSync("git", ["commit", "--quiet", "-m", "changed"], {
-      cwd: path,
-    });
+    runGit(path, ["add", "."]);
+    runGit(path, ["commit", "--quiet", "-m", "changed"]);
   }
-  return { path, baseRef };
+  return { path, baseRef: baseRepository.baseRef };
 }
 
 function runScript(
@@ -52,7 +83,7 @@ function runScript(
   return spawnSync("bash", [scriptPath, mode, ...candidates], {
     cwd: repository.path,
     encoding: "utf8",
-    env: { ...process.env, CI_BASE_REF: baseRef },
+    env: { ...gitEnvironment(), CI_BASE_REF: baseRef },
   });
 }
 
@@ -137,6 +168,60 @@ describe("ci-affected-tests.sh", () => {
       expect(result.status).not.toBe(0);
     } finally {
       rmSync(repository.path, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("ci-affected-tests.sh run under a GIT_DIR from a git hook", () => {
+  it("leaves the repository named by GIT_DIR unchanged", () => {
+    const disposablePath = mkdtempSync(
+      join(tmpdir(), "ci-affected-tests-hook-"),
+    );
+    const gitDirectory = join(disposablePath, ".git");
+    const headOf = (cwd: string) => runGit(cwd, ["rev-parse", "HEAD"]);
+    const previousGitDir = process.env.GIT_DIR;
+    try {
+      runGit(disposablePath, ["init", "--quiet", "-b", "main"]);
+      runGit(disposablePath, ["config", "user.name", "Disposable Owner"]);
+      runGit(disposablePath, ["config", "user.email", "owner@example.test"]);
+      writeFileSync(join(disposablePath, "owned.txt"), "owned\n");
+      runGit(disposablePath, ["add", "owned.txt"]);
+      runGit(disposablePath, ["commit", "--quiet", "-m", "owned"]);
+      const configBefore = readFileSync(join(gitDirectory, "config"), "utf8");
+      const headBefore = headOf(disposablePath);
+
+      process.env.GIT_DIR = gitDirectory;
+      let result: ReturnType<typeof runScript> | undefined;
+      try {
+        const base = createBaseRepository();
+        const repository = createRepository(["src/feature.ts"]);
+        try {
+          result = runScript(repository, "unit");
+        } finally {
+          rmSync(repository.path, { recursive: true, force: true });
+          rmSync(base.path, { recursive: true, force: true });
+        }
+      } finally {
+        if (previousGitDir === undefined) {
+          delete process.env.GIT_DIR;
+        } else {
+          process.env.GIT_DIR = previousGitDir;
+        }
+      }
+
+      expect(readFileSync(join(gitDirectory, "config"), "utf8")).toBe(
+        configBefore,
+      );
+      expect(headOf(disposablePath)).toBe(headBefore);
+      expect(result?.status).toBe(0);
+      expect(result?.stdout).toBe("affected\n");
+    } finally {
+      if (previousGitDir === undefined) {
+        delete process.env.GIT_DIR;
+      } else {
+        process.env.GIT_DIR = previousGitDir;
+      }
+      rmSync(disposablePath, { recursive: true, force: true });
     }
   });
 });

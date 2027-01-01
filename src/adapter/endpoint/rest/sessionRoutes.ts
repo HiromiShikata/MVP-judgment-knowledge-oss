@@ -14,8 +14,23 @@ export const sessionRoutes = (dependencies: AppDependencies) => {
       const result = await sessionCreate(dependencies, {
         email: typeof body.email === "string" ? body.email : "",
         password: typeof body.password === "string" ? body.password : "",
+        ipAddress: c.req.header("cf-connecting-ip") ?? null,
       });
       const secure = new URL(c.req.url).protocol === "https:" ? " Secure" : "";
+      if (result.kind === "challenge") {
+        c.header(
+          "set-cookie",
+          `loginChallenge=${result.challengeToken}; HttpOnly; SameSite=Lax; Path=/${secure}`,
+        );
+        return c.json(
+          result.purpose === "totp"
+            ? { totpRequired: true, challengeToken: result.challengeToken }
+            : {
+                totpEnrollmentRequired: true,
+                challengeToken: result.challengeToken,
+              },
+        );
+      }
       c.header(
         "set-cookie",
         `session=${result.token}; HttpOnly; SameSite=Lax; Path=/${secure}`,

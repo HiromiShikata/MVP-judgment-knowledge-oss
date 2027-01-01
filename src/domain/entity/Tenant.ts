@@ -3,4 +3,5 @@ export type Tenant = {
   name: string;
   loginMethods: ("google" | "password")[];
   allowedEmailDomain: string | null;
+  totpRequired: boolean;
 };

@@ -38,4 +38,11 @@ export class D1SessionRepository implements SessionRepository {
       .bind(tokenHash)
       .run();
   }
+
+  async deleteSessionsByUserId(userId: string) {
+    await this.database
+      .prepare("DELETE FROM session WHERE user_id=?")
+      .bind(userId)
+      .run();
+  }
 }

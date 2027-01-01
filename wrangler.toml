@@ -17,3 +17,15 @@ preview_bucket_name = "mvp-judgment-knowledge-documents-preview"
 directory = "web/dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
+
+[triggers]
+crons = ["0 0 * * *"]
+
+[vars]
+PAID_SAAS_ENABLED = "false"
+TENANT_DATA_DELETION_ENABLED = "false"
+APP_BASE_URL = ""
+ERROR_NOTIFICATION_TO = ""
+TERMS_OF_SERVICE_VERSION = ""
+PRIVACY_POLICY_VERSION = ""
+COMMERCIAL_TRANSACTIONS_VERSION = ""

@@ -52,6 +52,7 @@ export const usersRoutes = (dependencies: AppDependencies) => {
           roleIds: ids(body.roleIds),
           organizationIds: ids(body.organizationIds),
           viewableOrganizationIds: ids(body.viewableOrganizationIds),
+          ipAddress: c.req.header("cf-connecting-ip") ?? null,
         }),
         201,
       );
@@ -73,6 +74,7 @@ export const usersRoutes = (dependencies: AppDependencies) => {
             roleIds: ids(body.roleIds),
             organizationIds: ids(body.organizationIds),
             viewableOrganizationIds: ids(body.viewableOrganizationIds),
+            ipAddress: c.req.header("cf-connecting-ip") ?? null,
           },
         ),
       );

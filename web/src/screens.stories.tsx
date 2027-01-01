@@ -13,6 +13,7 @@ import {
   JudgmentRecordNoMembershipNotice,
   LineChart,
   ListTable,
+  LoginPage,
   Metric,
   OrganizationForm,
   RolePermissionForm,
@@ -49,6 +50,9 @@ const rows = [
 ];
 export const SearchField: Story = { render: () => <Search value="判断軸" /> };
 export const GoogleLogin: Story = { render: () => <GoogleLoginButton /> };
+export const LoginSsoError: Story = {
+  render: () => <LoginPage errorCode="sso" />,
+};
 export const Table: Story = {
   render: () => (
     <ListTable
@@ -171,7 +175,11 @@ export const DocumentRegistration: Story = {
     <DocumentDialog
       onClose={() => undefined}
       reload={() => undefined}
-      onSubmit={async () => ({ ok: true, message: "保存しました" })}
+      onSubmit={async () => ({
+        ok: true,
+        status: 201,
+        message: "保存しました",
+      })}
     />
   ),
 };
@@ -180,7 +188,7 @@ export const CsvOrganizationImport: Story = {
     <CsvImport
       kind="organizations"
       onResult={() => undefined}
-      onSubmit={async () => ({ message: "取り込みました" })}
+      onSubmit={async () => ({ status: 200, message: "取り込みました" })}
     />
   ),
 };
@@ -191,7 +199,11 @@ export const UserEditor: Story = {
       organizations={[]}
       onClose={() => undefined}
       onSaved={() => undefined}
-      onSubmit={async () => ({ ok: true, message: "保存しました" })}
+      onSubmit={async () => ({
+        ok: true,
+        status: 200,
+        message: "保存しました",
+      })}
     />
   ),
 };
@@ -200,7 +212,11 @@ export const OrganizationEditor: Story = {
     <OrganizationForm
       onClose={() => undefined}
       onSaved={() => undefined}
-      onSubmit={async () => ({ ok: true, message: "保存しました" })}
+      onSubmit={async () => ({
+        ok: true,
+        status: 200,
+        message: "保存しました",
+      })}
     />
   ),
 };
@@ -214,8 +230,13 @@ export const RolePermissions: Story = {
         permissions: ["consult"],
         userCount: 3,
       }}
+      paidSaasEnabled={false}
       onSaved={() => undefined}
-      onSubmit={async () => ({ ok: true, message: "保存しました" })}
+      onSubmit={async () => ({
+        ok: true,
+        status: 200,
+        message: "保存しました",
+      })}
     />
   ),
 };

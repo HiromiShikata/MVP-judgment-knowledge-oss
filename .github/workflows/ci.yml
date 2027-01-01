@@ -75,7 +75,7 @@ jobs:
           files="e2e/screens.spec.ts e2e/mvp.spec.ts"
           for f in $files; do test -f "$f" || { echo "missing spec: $f" >&2; exit 1; }; done
           selected=$(bash scripts/ci-affected-tests.sh e2e $files)
-          if [ -n "$selected" ]; then pnpm exec playwright test $selected; else echo "no affected e2e specs"; fi
+          if [ -n "$selected" ]; then pnpm exec playwright test --project=mvp $selected; else echo "no affected e2e specs"; fi
 
   e2e-other-specs:
     strategy:
@@ -123,11 +123,13 @@ jobs:
           files="$records"
           if [ "$GROUP" = extraction ]; then files="$extraction"; fi
           if [ "$GROUP" = flag-off ]; then files="$flagoff"; fi
-          if [ "$GROUP" = rest ]; then files=$(ls e2e/*.spec.ts | grep -vxF "$(printf '%s\n' $records $extraction $flagoff e2e/screens.spec.ts e2e/mvp.spec.ts)"); fi
+          if [ "$GROUP" = rest ]; then files=$(ls e2e/*.spec.ts | grep -vxF "$(printf '%s\n' $records $extraction $flagoff e2e/screens.spec.ts e2e/mvp.spec.ts e2e/paid-saas.spec.ts e2e/paid-saas-administration.spec.ts)"); fi
           test -n "$files" || { echo "no e2e spec files found for group: $GROUP" >&2; exit 1; }
           selected=$(bash scripts/ci-affected-tests.sh e2e $files)
           mkdir -p e2e-output
-          if [ -n "$selected" ]; then pnpm exec playwright test $selected | tee e2e-output/playwright-output.log; else echo "no affected e2e specs for group: $GROUP"; fi
+          project=mvp
+          if [ "$GROUP" = flag-off ]; then project=flag-off; fi
+          if [ -n "$selected" ]; then pnpm exec playwright test --project="$project" $selected | tee e2e-output/playwright-output.log; else echo "no affected e2e specs for group: $GROUP"; fi
       - name: upload e2e failure artifacts
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -137,4 +139,56 @@ jobs:
             test-results/
             e2e-output/
           retention-days: 7
+
+  e2e-paid-saas:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: abc
+            scenes: "a: sign-up|b: declined|c: cancellation"
+          - group: def
+            scenes: "d: password|e: two-factor|f: every"
+          - group: g
+            scenes: "g: the Owner builds a role"
+          - group: h
+            scenes: "h: the audit log lists"
+          - group: i
+            scenes: "i: the Owner is refused an internal provider"
+          - group: j
+            scenes: "j: the export holds"
+          - group: k
+            scenes: "k: the user limit is refused"
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: cache playwright browsers
+        id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: install chromium
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: e2e paid SaaS scenes (${{ matrix.group }})
+        run: pnpm exec playwright test --project=paid-saas --grep "${{ matrix.scenes }}"
+      - name: upload test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-paid-saas-${{ matrix.group }}-test-results
+          path: test-results/
           if-no-files-found: warn

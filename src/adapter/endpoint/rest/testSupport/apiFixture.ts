@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { SeedJudgmentCaseFile } from "../../../../domain/seed/SeedJudgmentCaseFile.js";
 import type {
@@ -29,15 +29,14 @@ const migrationSql = (name: string): string =>
     "utf8",
   );
 
+const migrationNames = (): string[] =>
+  readdirSync(new URL("../../../../../migrations/", import.meta.url))
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+
 const createDatabase = (): DatabaseSync => {
   const database = new DatabaseSync(":memory:");
-  database.exec(migrationSql("0001_init.sql"));
-  database.exec(migrationSql("0002_runtime.sql"));
-  database.exec(migrationSql("0003_attachments.sql"));
-  database.exec(migrationSql("0004_consultation_similarity.sql"));
-  database.exec(migrationSql("0006_extraction_started_at.sql"));
-  database.exec(migrationSql("0007_feature_flags.sql"));
-  database.exec(migrationSql("0008_document_registrant.sql"));
+  for (const name of migrationNames()) database.exec(migrationSql(name));
   return database;
 };
 
@@ -105,6 +104,9 @@ const createD1Shim = (database: DatabaseSync): D1DatabaseLike => ({
 const createBucket = (): R2Bucket => {
   const values = new Map<string, Uint8Array>();
   return {
+    async delete(key) {
+      values.delete(key);
+    },
     async get(key) {
       const value = values.get(key);
       return value === undefined
@@ -116,9 +118,6 @@ const createBucket = (): R2Bucket => {
         key,
         value instanceof Uint8Array ? value.slice() : new Uint8Array(value),
       );
-    },
-    async delete(key) {
-      values.delete(key);
     },
   };
 };
@@ -142,6 +141,7 @@ type FixtureOverrides = {
   consultationMatching?: ConsultationMatchingPort | null;
   documentExtraction?: DocumentExtractionPort | null;
   googleLogin?: AppDependencies["googleLogin"];
+  workerEnv?: Partial<WorkerEnv>;
 };
 
 let seededDatabaseImage: Promise<Uint8Array> | null = null;
@@ -181,6 +181,7 @@ export const createApiFixture = async (overrides: FixtureOverrides = {}) => {
     .prepare("INSERT INTO feature_flag (name, enabled) VALUES (?, ?)")
     .run("document_extraction", 1);
   const env: WorkerEnv = {
+    ...overrides.workerEnv,
     DB: createD1Shim(database),
     DOCUMENTS: createBucket(),
   };

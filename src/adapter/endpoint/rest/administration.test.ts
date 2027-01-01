@@ -331,14 +331,15 @@ describe("administration REST API", () => {
     expect(await initial.json()).toEqual({
       loginMethods: ["password", "google"],
       allowedEmailDomain: null,
+      googleLoginAvailable: false,
     });
     const updated = await call(app, cookie, "PUT", "/api/tenant-settings", {
-      loginMethods: ["google"],
+      loginMethods: ["password"],
       allowedEmailDomain: "example.test",
     });
     expect(updated.status).toBe(200);
     expect(await updated.json()).toEqual({
-      loginMethods: ["google"],
+      loginMethods: ["password"],
       allowedEmailDomain: "example.test",
     });
   });

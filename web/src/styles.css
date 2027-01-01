@@ -400,6 +400,10 @@ label.lbl,
   width: 100%;
   min-width: 0;
 }
+.export-cards {
+  display: grid;
+  gap: 16px;
+}
 .cols2 {
   grid-template-columns: 1fr 1fr;
 }
@@ -1072,6 +1076,14 @@ table.t tr.empty td {
   color: var(--muted);
   font-size: 12px;
 }
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+  color: #003f65;
+}
 .metric .kpi-n {
   font-size: 28px;
   font-weight: 700;
@@ -1388,6 +1400,7 @@ table.t tr.empty td {
     left: 0;
     bottom: 0;
     width: 220px;
+    overflow-y: auto;
     z-index: 10;
     box-shadow: 4px 0 12px rgba(0, 0, 0, 0.12);
   }
@@ -1436,12 +1449,13 @@ table.t tr.empty td {
 .login-screen {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 24px;
 }
 .login-card {
-  width: 360px;
+  width: min(360px, 100%);
   padding: 28px;
 }
 .login-card h1 {
@@ -1470,6 +1484,9 @@ table.t tr.empty td {
   align-items: center;
 }
 .tenant-owner-card {
+  margin-top: 16px;
+}
+.totp-disable {
   margin-top: 16px;
 }
 .app {
@@ -1551,9 +1568,12 @@ main.content {
 }
 .tenant-login-card form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr) auto;
-  align-items: end;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.tenant-login-card form > .primary {
+  justify-self: start;
 }
 .tenant-login-card form fieldset,
 .tenant-login-card form .field {
@@ -1592,6 +1612,243 @@ main.content {
   .tenant-login-card form fieldset {
     display: grid;
   }
+}
+
+.break-all {
+  overflow-wrap: anywhere;
+}
+
+.recovery-codes {
+  list-style: none;
+  padding: 0;
+}
+
+.signup-page {
+  box-sizing: border-box;
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+.plan-list {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 320px));
+  justify-content: center;
+  gap: 20px;
+}
+.plan-list > li {
+  display: flex;
+  min-width: 0;
+}
+.plan-list .card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  margin-bottom: 0;
+}
+.plan-list .card h2,
+.plan-list .card p {
+  margin: 0;
+}
+.plan-list .card .button {
+  margin-top: auto;
+}
+.signup-main-button {
+  margin-top: 24px;
+  word-break: keep-all;
+}
+.session-logout {
+  margin-top: 24px;
+}
+.mode-switch {
+  margin-top: 12px;
+}
+.agreement-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.agreement-check input {
+  margin-top: 4px;
+}
+.signup-page dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.signup-page dd {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .login-screen {
+    padding: 16px;
+  }
+  .login-card {
+    padding: 24px;
+  }
+  .signup-page {
+    padding: 24px 16px;
+  }
+}
+
+.login-card .agreement-check {
+  display: flex;
+  grid-template-columns: none;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.login-card .agreement-check input {
+  margin-top: 3px;
+}
+.contact-line {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-choice {
+  width: min(1080px, 100%);
+  display: flex;
+  justify-content: center;
+}
+.plan-choice-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+}
+.plan-choice-frame .plan-list {
+  width: auto;
+}
+.sso-form {
+  display: grid;
+  gap: 12px;
+}
+.sso-form label {
+  display: grid;
+  gap: 4px;
+}
+.sso-form .sso-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-list dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+}
+.plan-list dd {
+  margin: 0;
+}
+.signup-confirmation {
+  width: min(560px, 100%);
+}
+.confirm-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+}
+.confirm-facts dt {
+  font-weight: 600;
+}
+.confirm-facts dd {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 560px) {
+  .confirm-facts {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 16px;
+  }
+  .confirm-facts dd {
+    margin: 0;
+  }
+}
+.legal-paragraph {
+  white-space: pre-line;
+}
+.legal-document > .page-title,
+.legal-document > .muted {
+  margin-bottom: 12px;
+}
+.legal-document > * + * {
+  margin-top: 12px;
+}
+.legal-document > h2,
+.legal-document > h3 {
+  margin-top: 24px;
+}
+.login-card.stacked-form label {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+.login-card.stacked-form input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.totp-status > * + * {
+  margin-top: 12px;
+}
+.csv-import-card {
+  margin-top: 16px;
+}
+.plan-choice-frame > .page-title,
+.signup-confirmation > .page-title {
+  margin-bottom: 16px;
+}
+.usage-summary > h2 {
+  margin-bottom: 12px;
+}
+.totp-enrollment {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+}
+.totp-enrollment h2 {
+  margin: 0;
+}
+.totp-qr {
+  display: block;
+  width: 200px;
+  height: 200px;
+  max-width: 100%;
+}
+.totp-enrollment dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.totp-enrollment dt {
+  font-weight: 600;
+}
+.totp-enrollment dd {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.totp-enrollment form {
+  display: grid;
+  gap: 12px;
+}
+
+/* Notices such as a payment-stopped message or a failed save. */
+.alert {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--ink);
+  line-height: 1.6;
 }
 
 table.t td:has(.document-extraction-notice) {

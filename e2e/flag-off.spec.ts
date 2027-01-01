@@ -92,18 +92,17 @@ test.describe("flag-off server", () => {
 
   async function expectNoticeFitsCell(notice: Locator) {
     await expect(notice).toBeVisible();
-    let boxes: { notice: { width: number }; cell: { width: number } } | null =
-      null;
     await expect
       .poll(async () => {
         const noticeBox = await notice.boundingBox();
         const cellBox = await notice.locator("xpath=..").boundingBox();
-        if (noticeBox && cellBox) boxes = { notice: noticeBox, cell: cellBox };
-        return boxes !== null;
+        return noticeBox !== null && cellBox !== null;
       })
       .toBe(true);
-    assert.ok(boxes);
-    const { notice: noticeBox, cell: cellBox } = boxes;
+    const noticeBox = await notice.boundingBox();
+    const cellBox = await notice.locator("xpath=..").boundingBox();
+    assert.ok(noticeBox);
+    assert.ok(cellBox);
     expect(noticeBox.width).toBeGreaterThanOrEqual(cellBox.width * 0.9);
     const lineHeight = await notice.evaluate((element) => {
       const style = getComputedStyle(element);

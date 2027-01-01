@@ -1,7 +1,11 @@
 import type { User } from "../../domain/entity/User.js";
 import type { RepositoryPage } from "../../domain/usecase/adapter-interface/repository/RepositoryTypes.js";
 import type { UserRepository } from "../../domain/usecase/adapter-interface/repository/UserRepository.js";
-import type { D1DatabaseLike } from "./D1JudgmentCaseRepository.js";
+import type {
+  D1DatabaseLike,
+  D1Statement,
+} from "./D1JudgmentCaseRepository.js";
+import { d1Changes } from "./d1Changes.js";
 
 type UserRow = Record<string, unknown>;
 
@@ -68,6 +72,15 @@ export class D1UserRepository implements UserRepository {
       .first();
     return row === null ? null : this.map(row);
   }
+  async findUserByIdInAnyTenant(id: string) {
+    const row = await this.database
+      .prepare(
+        "SELECT id,tenant_id,email,name,password_hash,status FROM user_account WHERE id=?",
+      )
+      .bind(id)
+      .first();
+    return row === null ? null : this.map(row);
+  }
   async countUsersByRole(tenantId: string, roleId: string): Promise<number> {
     const row = await this.database
       .prepare(
@@ -103,43 +116,80 @@ export class D1UserRepository implements UserRepository {
     };
   }
   async saveUser(user: User) {
-    const statements = [
-      this.database
-        .prepare(
-          "INSERT INTO user_account (id,tenant_id,email,name,password_hash,status) VALUES (?,?,?,?,?,?)",
-        )
-        .bind(
-          user.id,
-          user.tenantId,
-          user.email,
-          user.name,
-          user.passwordHash,
-          user.status,
-        ),
+    await this.runUserStatements(this.userStatements(user, null));
+  }
+  async saveUserWithinLimit(user: User, userLimit: number): Promise<boolean> {
+    const results = await this.runUserStatements(
+      this.userStatements(user, userLimit),
+    );
+    return d1Changes(results[0]) === 1;
+  }
+  private async runUserStatements(
+    statements: D1Statement[],
+  ): Promise<unknown[]> {
+    if (this.database.batch) return this.database.batch(statements);
+    const results: unknown[] = [];
+    for (const statement of statements) results.push(await statement.run());
+    return results;
+  }
+  private userStatements(user: User, userLimit: number | null): D1Statement[] {
+    const guard =
+      userLimit === null
+        ? ""
+        : " AND EXISTS (SELECT 1 FROM user_account WHERE id = ?)";
+    const guardValues = userLimit === null ? [] : [user.id];
+    const insertUser =
+      userLimit === null
+        ? this.database
+            .prepare(
+              "INSERT INTO user_account (id,tenant_id,email,name,password_hash,status) VALUES (?,?,?,?,?,?)",
+            )
+            .bind(
+              user.id,
+              user.tenantId,
+              user.email,
+              user.name,
+              user.passwordHash,
+              user.status,
+            )
+        : this.database
+            .prepare(
+              "INSERT INTO user_account (id,tenant_id,email,name,password_hash,status) SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM user_account WHERE tenant_id = ?) < ?",
+            )
+            .bind(
+              user.id,
+              user.tenantId,
+              user.email,
+              user.name,
+              user.passwordHash,
+              user.status,
+              user.tenantId,
+              userLimit,
+            );
+    return [
+      insertUser,
       ...user.roleIds.map((id) =>
         this.database
           .prepare(
-            "INSERT INTO user_role (user_id,role_id) SELECT ?,id FROM role WHERE id=? AND tenant_id IS ?",
+            `INSERT INTO user_role (user_id,role_id) SELECT ?,id FROM role WHERE id=? AND tenant_id IS ?${guard}`,
           )
-          .bind(user.id, id, user.tenantId),
+          .bind(user.id, id, user.tenantId, ...guardValues),
       ),
       ...linkableOrganizationIds(user, user.organizationIds).map((id) =>
         this.database
           .prepare(
-            "INSERT INTO user_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)",
+            `INSERT INTO user_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)${guard}`,
           )
-          .bind(user.id, id, user.tenantId, user.tenantId),
+          .bind(user.id, id, user.tenantId, user.tenantId, ...guardValues),
       ),
       ...linkableOrganizationIds(user, user.viewableOrganizationIds).map((id) =>
         this.database
           .prepare(
-            "INSERT INTO user_viewable_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)",
+            `INSERT INTO user_viewable_organization (user_id,organization_id) SELECT ?,id FROM organization WHERE id=? AND (? IS NULL OR tenant_id=?)${guard}`,
           )
-          .bind(user.id, id, user.tenantId, user.tenantId),
+          .bind(user.id, id, user.tenantId, user.tenantId, ...guardValues),
       ),
     ];
-    if (this.database.batch) await this.database.batch(statements);
-    else for (const statement of statements) await statement.run();
   }
   async updateUser(user: User) {
     const statements = [
