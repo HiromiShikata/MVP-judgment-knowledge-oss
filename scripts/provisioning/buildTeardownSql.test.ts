@@ -660,7 +660,7 @@ describe("access teardown SQL", () => {
     database.exec(`
       INSERT INTO user_account (id, tenant_id, email, name, password_hash, status) VALUES ('user-added', 'sample', 'added@example.test', 'Added', 'hash', 'active');
       INSERT INTO role (id, tenant_id, name, kind, permissions) VALUES ('role-added', 'sample', 'Added', 'custom', '[]');
-      INSERT INTO user_role (user_id, role_id) VALUES ('user-added', 'role-added'), ('user-member', 'role-added');
+      INSERT INTO user_role (user_id, role_id) VALUES ('user-added', 'role-added');
       INSERT INTO organization (id, tenant_id, name) VALUES ('org-added', 'sample', 'Added Organization');
       INSERT INTO user_organization (user_id, organization_id) VALUES ('user-added', 'org-added'), ('user-member', 'org-added'), ('user-superAdmin', 'org-added');
       INSERT INTO user_viewable_organization (user_id, organization_id) VALUES ('user-added', 'org-added'), ('user-member', 'org-added'), ('user-superAdmin', 'org-added');
@@ -721,24 +721,30 @@ describe("access teardown SQL", () => {
     database.close();
   });
 
-  it("restores role links for each provisioned user", async () => {
+  it("keeps a role the Owner assigned to a provisioned user and removes links of added users", async () => {
     const database = await createProvisionedDatabase(
       tenantId,
       [],
       organizationName,
     );
     const roleRows = database.prepare(
-      "SELECT user_id, role_id FROM user_role WHERE user_id = ? ORDER BY role_id",
+      "SELECT role_id FROM user_role WHERE user_id = ? ORDER BY role_id",
     );
-    const cases = userIds.map((userId) => ({
-      userId,
-      expected: roleRows.all(userId),
-    }));
+    const provisionedMemberRoles = roleRows.all("user-member");
     addAccessChanges(database);
+    database.exec(
+      "INSERT INTO user_role (user_id, role_id) VALUES ('user-member', 'role-added');",
+    );
     teardown(database);
-    for (const { userId, expected } of cases) {
-      expect(roleRows.all(userId)).toEqual(expected);
-    }
+    expect(roleRows.all("user-member")).toEqual(
+      [...provisionedMemberRoles, { role_id: "role-added" }].sort(
+        (left, right) => left.role_id.localeCompare(right.role_id),
+      ),
+    );
+    expect(roleRows.all("user-added")).toEqual([]);
+    expect(
+      database.prepare("SELECT id FROM role WHERE id = 'role-added'").all(),
+    ).toEqual([{ id: "role-added" }]);
     database.close();
   });
 

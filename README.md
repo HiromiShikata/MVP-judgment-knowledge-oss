@@ -231,7 +231,7 @@ pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database 
 pnpm teardown:records --target remote --config "$REMOTE_CONFIG_PATH" --database "$D1_DATABASE_NAME" --bucket "$R2_BUCKET_NAME" --tenant-id sample --organization-name 'Example Organization' --execute
 ```
 
-Records created after provisioning and organizations outside the seed and provisioned organization are deleted, together with their links to users. Users and roles not created by provisioning are deleted, and all login sessions are deleted. The three provisioned users (SuperAdmin, Owner and member) and the provisioned roles are kept with their current names, roles and passwords, as they are at teardown time; teardown does not reset any password. Their links to kept organizations are kept.
+Records created after provisioning and organizations outside the seed and provisioned organization are deleted, together with their links to users. Users not created by provisioning are deleted with their links, roles not created by provisioning are deleted unless a kept user still holds them, and all login sessions are deleted. The three provisioned users (SuperAdmin, Owner and member) are kept with their current names, passwords and roles, as they are at teardown time, so a role the Owner assigned to one of them is kept; teardown does not reset any password. Their links to kept organizations are kept.
 
 ### 5. delete everything
 
