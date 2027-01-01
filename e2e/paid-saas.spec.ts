@@ -106,10 +106,15 @@ async function askOneConsultation(page: Page, situation: string) {
 
 async function capture(page: Page, name: string) {
   mkdirSync(screenshotDir, { recursive: true });
-  await page.screenshot({
-    path: join(screenshotDir, `${name}.png`),
-    fullPage: true,
-  });
+  const original = page.viewportSize();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: original?.height ?? 800 });
+    await page.screenshot({
+      path: join(screenshotDir, `${name}-${width}.png`),
+      fullPage: true,
+    });
+  }
+  if (original !== null) await page.setViewportSize(original);
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -134,6 +139,10 @@ async function signUpAccount(page: Page, email: string, shot: Shot) {
   await page.getByLabel("組織名").fill(organizationName);
   await page.getByLabel("氏名").fill(userName);
   await page.getByLabel("パスワード（12 文字以上）").fill(password);
+  await page.getByRole("checkbox", { name: /利用規約\s*に同意します/ }).check();
+  await page
+    .getByRole("checkbox", { name: /プライバシーポリシー\s*に同意します/ })
+    .check();
   await shot("03-signup-verify");
   await page.getByRole("button", { name: "登録する" }).click();
   await expect(page).toHaveURL(/\/signup\/plan$/);
@@ -146,21 +155,39 @@ async function signUpToConfirmation(page: Page, email: string, shot: Shot) {
   ).toBeVisible();
   await shot("04-plan-choice");
   await page.getByRole("button", { name: `${planName} を選ぶ` }).click();
-  await page.getByRole("checkbox", { name: /利用規約\s*に同意する/ }).check();
-  await page
-    .getByRole("checkbox", { name: /プライバシーポリシー\s*に同意する/ })
-    .check();
-  await shot("05-terms-agreement");
-  await page.getByRole("button", { name: "同意して次へ" }).click();
   await expect(page).toHaveURL(/\/signup\/confirm\?plan=standard-test$/);
   await expect(page.locator(".signup-confirmation")).toBeVisible();
-  await shot("06-confirmation");
+  await expect(
+    page.getByText(
+      "支払いの完了で利用登録が完了し、その日から契約期間が始まります。",
+    ),
+  ).toBeVisible();
+  await shot("05-confirmation");
 }
 
 async function startCheckout(page: Page) {
   await page.getByRole("button", { name: "支払いに進む" }).click();
   await page.waitForURL(/\/stub\/checkout\//);
 }
+
+test("0: the public legal texts show one title, numbered articles, and the commercial transactions title", async ({
+  page,
+}) => {
+  const titles: [string, string][] = [
+    ["/legal/termsOfService", "利用規約"],
+    ["/legal/privacyPolicy", "プライバシーポリシー"],
+    ["/legal/commercialTransactions", "特定商取引法に基づく表示"],
+  ];
+  for (const [path, title] of titles) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await capture(page, `legal-${path.split("/").pop() ?? ""}`);
+  }
+  await expect(
+    page.getByRole("heading", { name: "第1条（適用）" }),
+  ).toBeVisible();
+});
 
 test("a: sign-up from the mail link to the first business screen", async ({
   page,
@@ -298,7 +325,7 @@ test("c: cancellation in the portal shows the end date and keeps business screen
   await expect(page).toHaveURL(/\/subscription\?checkout=success$/);
   await paid;
   await expect(fieldValue(page, "状態")).toHaveText("利用中");
-  await page.getByRole("button", { name: "支払いと契約を管理" }).click();
+  await page.getByRole("button", { name: "支払いと契約を管理・解約" }).click();
   const cancelled = contractLoaded(page);
   await page
     .getByRole("button", { name: "サブスクリプションを解約する" })
@@ -384,18 +411,18 @@ test("f: every screen of the sign-up flow fits 375 px without horizontal overflo
   await page.setViewportSize({ width: 375, height: 812 });
   const email = uniqueEmail("f");
   await signUpToConfirmation(page, email, async (name) => {
-    await capture(page, `375-${name}`);
+    await capture(page, name);
     await expectNoHorizontalOverflow(page);
   });
   await startCheckout(page);
-  await capture(page, "375-07-stub-checkout");
+  await capture(page, "07-stub-checkout");
   await expectNoHorizontalOverflow(page);
   const loaded = contractLoaded(page);
   await page.getByRole("button", { name: "テストカードで支払う" }).click();
   await expect(page).toHaveURL(/\/subscription\?checkout=success$/);
   await loaded;
   await expect(fieldValue(page, "状態")).toHaveText("利用中");
-  await capture(page, "375-08-contract-after-payment");
+  await capture(page, "08-contract-after-payment");
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "メニュー" }).click();
   await askOneConsultation(page, "利用量を確かめる相談");
@@ -404,6 +431,6 @@ test("f: every screen of the sign-up flow fits 375 px without horizontal overflo
   await page.getByRole("link", { name: "利用量", exact: true }).click();
   await expect(page).toHaveURL(/\/usage$/);
   await expect(usageItem(page, "AI への相談")).toContainText("1 / 50 回");
-  await capture(page, "375-10-usage-after-one-consultation");
+  await capture(page, "10-usage-after-one-consultation");
   await expectNoHorizontalOverflow(page);
 });
