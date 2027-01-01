@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { loginPathFor } from "../../shared/loginPath";
 import type { Session } from "../../shared/session";
-import { type ApiFailure, readApiFailure } from "./apiFailure";
+import {
+  type ApiFailure,
+  apiFailureMessage,
+  readApiFailure,
+} from "./apiFailure";
 
 export type { Session };
 
@@ -30,7 +34,7 @@ export async function deleteSession(): Promise<void> {
 
 export async function createDocument(
   body: FormData | string,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; status: number; message: string }> {
   const response = await fetch("/api/documents", {
     method: "POST",
     headers:
@@ -39,14 +43,19 @@ export async function createDocument(
         : { "content-type": "application/json" },
     body,
   });
-  if (redirectUnauthorized(response.status)) return { ok: false, message: "" };
+  if (redirectUnauthorized(response.status))
+    return { ok: false, status: response.status, message: "" };
   const result = (await response.json().catch(() => ({}))) as {
     error?: string;
   };
   return {
     ok: response.ok,
-    message:
-      result.error ?? (response.ok ? "保存しました" : "登録に失敗しました"),
+    status: response.status,
+    message: apiFailureMessage(
+      response.status,
+      result.error,
+      response.ok ? "保存しました" : "登録に失敗しました",
+    ),
   };
 }
 

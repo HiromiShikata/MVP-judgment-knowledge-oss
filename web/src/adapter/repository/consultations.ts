@@ -2,7 +2,7 @@ import { redirectUnauthorized } from "./useApi";
 
 export type ConsultationSubmitResult =
   | { kind: "saved"; id: string }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; status: number; message: string }
   | { kind: "unauthorized" };
 
 export async function submitConsultation(
@@ -26,9 +26,10 @@ export async function submitConsultation(
     if (response.ok && result.id) return { kind: "saved", id: result.id };
     return {
       kind: "failed",
+      status: response.status,
       message: failureMessage(response.status, result),
     };
   } catch {
-    return { kind: "failed", message: failureMessage(500, {}) };
+    return { kind: "failed", status: 0, message: failureMessage(500, {}) };
   }
 }

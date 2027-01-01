@@ -7,6 +7,10 @@ export {
 } from "./screens/accountSecurity/index";
 export { AuditLogPage } from "./screens/audit/index";
 
+import {
+  LoginAlternatives,
+  LoginLinks,
+} from "./adapter/presentation/loginOptions";
 import { useSignupOffering } from "./screens/signup/adapter/repository/useSignupOffering";
 
 export { SubscriptionPage } from "./screens/billing/index";
@@ -277,6 +281,9 @@ export function LoginPage({
 } = {}) {
   const navigate = useNavigate();
   const { offering } = useSignupOffering();
+  // The plans endpoint answers only when the paid features are on, so it is the
+  // pre-login signal for the SSO form and the password reset link.
+  const paidFeaturesOn = offering !== null;
   const googleError =
     new URLSearchParams(window.location.search).get("error") === "google";
   const [passwordFailed, setPasswordFailed] = useState(false);
@@ -318,21 +325,10 @@ export function LoginPage({
             {errorMessage}
           </div>
         )}
-        {googleConfigured && <GoogleLoginButton />}
-        <form action="/api/auth/oidc/start" method="get">
-          <label htmlFor="login-sso-email">
-            会社のアカウントでログイン
-            <Input
-              id="login-sso-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-            />
-          </label>
-          <Button type="submit">シングルサインオンへ進む</Button>
-        </form>
-        <div className="or">または</div>
+        <LoginAlternatives
+          googleLogin={googleConfigured ? <GoogleLoginButton /> : null}
+          paidFeaturesOn={paidFeaturesOn}
+        />
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -384,10 +380,7 @@ export function LoginPage({
             ログイン
           </Button>
         </form>
-        <nav className="login-links">
-          <Link to="/password-reset">パスワードを忘れた場合</Link>
-          {offering !== null && <Link to="/signup">新規登録</Link>}
-        </nav>
+        <LoginLinks paidFeaturesOn={paidFeaturesOn} />
       </Card>
     </main>
   );
@@ -893,7 +886,8 @@ export function ConsultNewPage() {
   const pendingRef = useRef(false);
   const [organizationId, setOrganizationId] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FormResult | null>(null);
+  const canManageContract = useCanManageContract();
   const orgs = useApiResult<{ items: OrganizationItem[]; total: number }>(
     "/api/organizations",
     { items: [], total: 0 },
@@ -941,7 +935,7 @@ export function ConsultNewPage() {
                   if (pendingRef.current) return;
                   pendingRef.current = true;
                   setPending(true);
-                  setError("");
+                  setError(null);
                   const body = attachments.length
                     ? (() => {
                         const data = new FormData();
@@ -962,7 +956,12 @@ export function ConsultNewPage() {
                       if (result.kind === "saved")
                         navigate(`/consultations/${result.id}`);
                       else if (result.kind === "failed")
-                        setError(result.message);
+                        setError(
+                          responseResult(
+                            { status: result.status, message: result.message },
+                            result.message,
+                          ),
+                        );
                     })
                     .finally(() => {
                       pendingRef.current = false;
@@ -1001,9 +1000,11 @@ export function ConsultNewPage() {
               </ul>
             )}
             {error && (
-              <p role="alert" className="alert">
-                {error}
-              </p>
+              <FormResultNotice
+                result={error}
+                canManageContract={canManageContract}
+                className="alert"
+              />
             )}
           </Card>
         </div>
@@ -1800,7 +1801,7 @@ export function DocumentDialog({
   reload: () => void;
   onSubmit: (
     body: FormData | string,
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{ ok: boolean; status: number; message: string }>;
 }) {
   const [kind, setKind] = useState<"pdf" | "url">("pdf");
   const [formResult, setFormResult] = useState<FormResult | null>(null);
@@ -1833,7 +1834,7 @@ export function DocumentDialog({
           void onSubmit(body)
             .then((result) => {
               if (!result.ok) {
-                setFormResult(textResult(result.message));
+                setFormResult(responseResult(result));
                 return;
               }
               reload();
@@ -2026,11 +2027,11 @@ export function CsvImport({
   onSubmit,
 }: {
   kind: "organizations" | "users";
-  onResult: (message: string) => void;
+  onResult: (result: { status: number; message: string }) => void;
   onSubmit: (
     kind: "organizations" | "users",
     content: string,
-  ) => Promise<{ message: string }>;
+  ) => Promise<{ status: number; message: string }>;
 }) {
   return (
     <div className="csv-import">
@@ -2044,8 +2045,10 @@ export function CsvImport({
           void file
             .text()
             .then((content) => onSubmit(kind, content))
-            .then((result) => onResult(result.message))
-            .catch(() => onResult("読み込みに失敗しました"));
+            .then((result) => onResult(result))
+            .catch(() =>
+              onResult({ status: 0, message: "読み込みに失敗しました" }),
+            );
         }}
       />
       <div className="row-btns">
@@ -2361,8 +2364,8 @@ export function UsersPage() {
           onSubmit={(kind, content) =>
             request("/api/csv-imports", "POST", { kind, content })
           }
-          onResult={(message) => {
-            setFormResult(textResult(message));
+          onResult={(csvResult) => {
+            setFormResult(responseResult(csvResult));
             result.reload();
           }}
         />
@@ -2547,8 +2550,8 @@ export function OrganizationsPage() {
             onSubmit={(kind, content) =>
               request("/api/csv-imports", "POST", { kind, content })
             }
-            onResult={(message) => {
-              setFormResult(textResult(message));
+            onResult={(csvResult) => {
+              setFormResult(responseResult(csvResult));
               result.reload();
             }}
           />

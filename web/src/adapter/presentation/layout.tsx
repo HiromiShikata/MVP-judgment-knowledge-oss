@@ -24,7 +24,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { signedInLandingPath } from "../../screens/signup/domain/signupLanding";
 import type { Session as SessionBase } from "../../shared/session";
-import { useProductName } from "./productName";
+import { usePaidSaasEnabled, useProductName } from "./productName";
 import { SessionPermissionsContext } from "./sessionPermissions";
 import { visibleSidebarGroups } from "./sidebarLinks";
 import { Button } from "./ui";
@@ -123,13 +123,21 @@ export function Header({
   onTenantChange: (tenantId: string) => void;
   onLogout: () => void;
 }) {
+  const configuredProductName = useProductName();
+  const paidSaasEnabled = usePaidSaasEnabled();
+  // The configured product name is shown in the brand only with the paid features on;
+  // otherwise the brand keeps the name the mvp has always shown.
+  const brandName =
+    paidSaasEnabled === true && configuredProductName !== ""
+      ? configuredProductName
+      : "設計判断ライブラリ";
   return (
     <header className="header top">
       <Button className="menu-button" aria-label="メニュー" onClick={onMenu}>
         <Menu aria-hidden="true" />
       </Button>
       <Link to="/" className="brand">
-        設計判断ライブラリ
+        {brandName}
       </Link>
       <span className="header-spacer spacer" />
       {session?.isSuperAdmin && (

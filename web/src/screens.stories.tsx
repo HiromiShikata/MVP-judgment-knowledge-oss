@@ -175,7 +175,11 @@ export const DocumentRegistration: Story = {
     <DocumentDialog
       onClose={() => undefined}
       reload={() => undefined}
-      onSubmit={async () => ({ ok: true, message: "保存しました" })}
+      onSubmit={async () => ({
+        ok: true,
+        status: 201,
+        message: "保存しました",
+      })}
     />
   ),
 };
@@ -184,7 +188,7 @@ export const CsvOrganizationImport: Story = {
     <CsvImport
       kind="organizations"
       onResult={() => undefined}
-      onSubmit={async () => ({ message: "取り込みました" })}
+      onSubmit={async () => ({ status: 200, message: "取り込みました" })}
     />
   ),
 };

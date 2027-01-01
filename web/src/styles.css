@@ -1750,3 +1750,15 @@ main.content {
   display: grid;
   gap: 12px;
 }
+
+/* Notices such as a payment-stopped message or a failed save. */
+.alert {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--ink);
+  line-height: 1.6;
+}

@@ -63,6 +63,10 @@ paid-saas)
     done | tee -a "$log"
   }
   export SEED_SUPERADMIN_PASSWORD="${E2E_PASSWORD:-local-e2e-password}"
+  # wrangler serves web/dist as the static assets, so the build must exist before the server starts.
+  if [[ ! -f web/dist/index.html ]]; then
+    pnpm run build
+  fi
   pnpm seed:local
 
   paid_port="${E2E_PAID_PORT:-8800}"
