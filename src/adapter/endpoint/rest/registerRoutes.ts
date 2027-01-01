@@ -1,19 +1,24 @@
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { EXTRACTION_STALE_AFTER_MS } from "../../../domain/entity/Document.js";
 import type { JudgmentCase } from "../../../domain/entity/JudgmentCase.js";
 import type { PermissionCode } from "../../../domain/entity/Permission.js";
 import type { User } from "../../../domain/entity/User.js";
 import { judgmentDecidedOnFromInstant } from "../../../domain/judgmentCase/judgmentDecidedOnFromInstant.js";
 import type { AppDependencies } from "../../../domain/usecase/adapter-interface/ports.js";
+import type { FeatureFlagRepository } from "../../../domain/usecase/adapter-interface/repository/FeatureFlagRepository.js";
 import { validateAttachmentSet } from "../../../domain/usecase/attachmentValidate.js";
+import { documentExtractionStart } from "../../../domain/usecase/documentExtractionStart.js";
 import { documentUpdateStatus } from "../../../domain/usecase/documentUpdateStatus.js";
 import {
   type AuthenticatedUser,
   authenticate,
 } from "../../../domain/usecase/sessionAuth.js";
+import { sessionGet } from "../../../domain/usecase/sessionGet.js";
 import { tenantUsageRun } from "../../../domain/usecase/usage/tenantUsageRun.js";
-import { UsageLimitError } from "../../../domain/usecase/usage/UsageLimitError.js";
+import { AiDailyLimitExceededError } from "../../external/AiDailyLimitExceededError.js";
+import { errorName } from "../../external/WorkersAiDocumentExtractionAdapter.js";
 import { accountSecurityRoutes } from "./accountSecurityRoutes.js";
 import { auditRoutes } from "./auditRoutes.js";
 import { billingRoutes } from "./billingRoutes.js";
@@ -272,6 +277,23 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       return json(c, { error: "Forbidden" }, 403);
     await next();
   });
+  const flags = (
+    d as AppDependencies & { featureFlagRepository?: FeatureFlagRepository }
+  ).featureFlagRepository;
+  const documentExtractionEnabled = async () =>
+    (await flags?.isEnabled("document_extraction")) ?? true;
+  app.get("/api/session", async (c) => {
+    try {
+      const session = await sessionGet(d, token(c));
+      return c.json({
+        ...session,
+        features: { documentExtraction: await documentExtractionEnabled() },
+      });
+    } catch (error) {
+      return responseError(c, error);
+    }
+  });
+
   app.use("*", subscriptionGate(d));
   app.route("/", sessionRoutes(d));
   app.route("/", googleLoginRoutes(d));
@@ -969,6 +991,11 @@ export const registerRoutes = (d: AppDependencies): Hono => {
           pageCount: document.pageCount,
           url: document.url,
           status: document.status,
+          extractionStale:
+            document.status === "extracting" &&
+            document.extractionStartedAt != null &&
+            document.extractionStartedAt.getTime() <
+              Date.now() - EXTRACTION_STALE_AFTER_MS,
           judgmentCaseCount: cases.length,
           judgmentCriterionCount: cases.reduce(
             (total, item) => total + item.criteriaIds.length,
@@ -1014,6 +1041,9 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       url,
       pageCount: null,
       status: "registered" as const,
+      registeredByUserId: check.current?.user.id ?? null,
+      registeredBySuperadmin:
+        check.current?.permissions.includes("manageTenants") ?? false,
     };
     await d.documentRepository.saveDocument(document);
     if (bytes) await d.fileStorage.putFile(document.id, bytes);
@@ -1048,113 +1078,75 @@ export const registerRoutes = (d: AppDependencies): Hono => {
         })
       : json(c, { error: "Not found" }, 404);
   });
+  app.get("/api/documents/:id/judgment-cases", async (c) => {
+    if (!(await documentExtractionEnabled()))
+      return json(c, { error: "Not found" }, 404);
+    const check = await permitted(c, "registerDocuments");
+    if (check.response) return check.response;
+    if (!check.current) return json(c, { error: "Unauthorized" }, 401);
+    const currentTenant = await tenant(c);
+    if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
+    const items = await d.judgmentCaseRepository.listJudgmentCasesByDocument(
+      currentTenant.id,
+      c.req.param("id"),
+    );
+    const visible = check.current.permissions.includes("manageTenants")
+      ? null
+      : check.current.user.viewableOrganizationIds;
+    return json(c, {
+      items: await Promise.all(
+        items
+          .filter(
+            (item) =>
+              visible === null ||
+              item.deciders.some((decider) =>
+                visible.includes(decider.organizationId),
+              ),
+          )
+          .map(async (item) => {
+            const shaped = await shape(item);
+            return {
+              ...shaped,
+              deciders: shaped.deciders.filter(
+                (decider) =>
+                  (decider.name && decider.name.trim() !== "") ||
+                  (decider.organizationName &&
+                    decider.organizationName.trim() !== ""),
+              ),
+            };
+          }),
+      ),
+    });
+  });
   app.post("/api/documents/:id/extractions", async (c) => {
+    if (!(await documentExtractionEnabled()))
+      return json(c, { error: "Not found" }, 404);
     const check = await permitted(c, "registerDocuments");
     if (check.response) return check.response;
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
-    const document = await d.documentRepository.findDocumentById(
-      currentTenant.id,
-      c.req.param("id"),
-    );
-    if (!document) return json(c, { error: "Not found" }, 404);
-    if (!d.documentExtraction)
-      return json(c, { error: "Service Unavailable" }, 503);
-    const extractor = d.documentExtraction;
-    try {
-      const bytes = await d.fileStorage.getFile(document.id);
-      const extracted = await tenantUsageRun(
-        d,
-        currentTenant.id,
-        "documentExtraction",
-        () =>
-          extractor.extractJudgmentCases({
-            title: document.title,
-            source:
-              document.kind === "pdf" && bytes
-                ? { kind: "pdf", data: bytes }
-                : { kind: "url", url: document.url ?? "" },
-          }),
-      );
-      const existing =
-        await d.judgmentCaseRepository.listJudgmentCasesByDocument(
-          currentTenant.id,
-          document.id,
-        );
-      for (const item of extracted) {
-        if (
-          existing.some(
-            (judgmentCase) =>
-              judgmentCase.page === item.page &&
-              judgmentCase.quote === item.quote,
-          )
-        )
-          continue;
-        const organizations = [];
-        for (const decider of item.deciders) {
-          let organization =
-            await d.organizationRepository.findOrganizationByName(
-              currentTenant.id,
-              decider.organization,
-            );
-          if (!organization) {
-            organization = {
-              id: `org-${crypto.randomUUID()}`,
-              tenantId: currentTenant.id,
-              name: decider.organization,
-            };
-            await d.organizationRepository.saveOrganization(organization);
-          }
-          organizations.push({
-            id: `decider-${crypto.randomUUID()}`,
-            name: decider.name,
-            organizationId: organization.id,
-          });
-        }
-        const criteriaIds = [];
-        for (const name of item.criteria) {
-          let criterion =
-            await d.judgmentCriterionRepository.findJudgmentCriterionByName(
-              currentTenant.id,
-              name,
-            );
-          if (!criterion) {
-            criterion = {
-              id: `criterion-${crypto.randomUUID()}`,
-              tenantId: currentTenant.id,
-              name,
-            };
-            await d.judgmentCriterionRepository.saveJudgmentCriterion(
-              criterion,
-            );
-          }
-          criteriaIds.push(criterion.id);
-        }
-        const saved = {
-          id: `case-${crypto.randomUUID()}`,
-          tenantId: currentTenant.id,
-          situation: item.situation,
-          decision: item.decision,
-          reason: item.reason,
-          quote: item.quote,
-          documentId: document.id,
-          page: item.page,
-          decidedOn: null,
-          criteriaIds,
-          deciders: organizations,
-          status: "review" as const,
-        };
-        await d.judgmentCaseRepository.saveJudgmentCase(saved);
-        existing.push(saved);
-      }
-      document.status = "review";
-      await d.documentRepository.updateDocument(document);
-      return json(c, { status: document.status });
-    } catch (error) {
-      if (error instanceof UsageLimitError) return responseError(c, error);
-      document.status = "failed";
-      await d.documentRepository.updateDocument(document);
-      return json(c, { error: "Bad Gateway" }, 502);
+    const result = await documentExtractionStart(d, {
+      tenantId: currentTenant.id,
+      documentId: c.req.param("id"),
+      requester: check.current,
+      isDailyLimitExceeded: (error) =>
+        error instanceof AiDailyLimitExceededError,
+      reportFailure: (error) =>
+        console.error("Document extraction failed:", errorName(error)),
+    });
+    switch (result.kind) {
+      case "notFound":
+        return json(c, { error: "Not found" }, 404);
+      case "registrantOrganizationRequired":
+        return json(c, { error: "Registrant organization is required" }, 409);
+      case "unavailable":
+        return json(c, { error: "Service Unavailable" }, 503);
+      case "conflict":
+        return json(c, { error: "Conflict" }, 409);
+      case "extracted":
+        return json(c, { status: result.status });
+      case "failed":
+        return json(c, { error: "Bad Gateway" }, 502);
     }
   });
   app.put("/api/documents/:id/status", async (c) => {

@@ -51,6 +51,9 @@ await bootstrapTenant(dependencies, {
   },
   seedJudgmentCases,
 });
+await platform.env.DB.prepare(
+  "INSERT OR IGNORE INTO document (id, tenant_id, title, kind, url, status, extraction_started_at) VALUES ('e2e-stale-document', 'sample', 'E2E抽出専用 stale retry', 'url', 'https://example.com/e2e-stale.pdf', 'extracting', '2000-01-01T00:00:00.000Z')",
+).run();
 const seededOwner =
   await dependencies.userRepository.findUserByEmail("owner@example.test");
 if (seededOwner) {

@@ -177,6 +177,9 @@ const seedInput = {
 export const createApiFixture = async (overrides: FixtureOverrides = {}) => {
   const database = new DatabaseSync(":memory:");
   database.deserialize(await seededImage());
+  database
+    .prepare("INSERT INTO feature_flag (name, enabled) VALUES (?, ?)")
+    .run("document_extraction", 1);
   const env: WorkerEnv = {
     ...overrides.workerEnv,
     DB: createD1Shim(database),
@@ -195,7 +198,7 @@ export const createApiFixture = async (overrides: FixtureOverrides = {}) => {
       ? null
       : (overrides.documentExtraction ?? extractionStub);
   dependencies.googleLogin = overrides.googleLogin ?? null;
-  return { app: createApp(dependencies), dependencies };
+  return { app: createApp(dependencies), dependencies, database };
 };
 
 export const loginAs = async (
@@ -274,4 +277,21 @@ export const createUserWithPermissions = async (
     throw new Error(`Could not create fixture user: ${userResponse.status}`);
   }
   return loginAs(app, input.email, password);
+};
+
+export const setDocumentExtractionEnabled = async (
+  env: Awaited<ReturnType<typeof createApiFixture>>,
+  enabled: boolean | null,
+) => {
+  if (enabled === null) {
+    env.database
+      .prepare("DELETE FROM feature_flag WHERE name = ?")
+      .run("document_extraction");
+    return;
+  }
+  env.database
+    .prepare(
+      "INSERT INTO feature_flag (name, enabled) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled",
+    )
+    .run("document_extraction", enabled ? 1 : 0);
 };

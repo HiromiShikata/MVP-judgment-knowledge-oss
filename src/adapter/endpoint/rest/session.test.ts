@@ -239,6 +239,7 @@ describe("session REST API", () => {
       totpEnabled: false,
       permissions: ["manageTenants"],
       tenants: [{ id: "tenant-a", name: "テナントA" }],
+      features: { documentExtraction: true },
     });
     expect((await call(app, cookie, "DELETE", "/api/session")).status).toBe(
       204,
