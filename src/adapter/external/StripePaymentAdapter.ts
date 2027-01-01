@@ -11,6 +11,7 @@ import type {
 export type StripePaymentAdapterOptions = {
   secretKey: string;
   webhookSecret: string;
+  taxRateId: string;
   apiBaseUrl: string;
   fetchFunction?: typeof fetch;
 };
@@ -96,6 +97,10 @@ export class StripePaymentAdapter implements PaymentPort {
       throw new Error(
         "STRIPE_WEBHOOK_SECRET is missing (PAID_SAAS_ENABLED is true)",
       );
+    if (options.taxRateId.trim() === "")
+      throw new Error(
+        "STRIPE_TAX_RATE_ID is missing (PAID_SAAS_ENABLED is true)",
+      );
     const url = new URL(options.apiBaseUrl);
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new Error("STRIPE_API_BASE_URL must be an http or https URL");
@@ -139,7 +144,13 @@ export class StripePaymentAdapter implements PaymentPort {
         customer: input.stripeCustomerId,
         client_reference_id: input.tenantId,
         allowed_payment_method_types: ["card"],
-        line_items: [{ price: input.stripePriceId, quantity: 1 }],
+        line_items: [
+          {
+            price: input.stripePriceId,
+            quantity: 1,
+            tax_rates: [this.options.taxRateId],
+          },
+        ],
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
         metadata: {

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { paidSaasSecretNames } from "./production-settings.js";
+import {
+  anthropicSecretName,
+  paidSaasSecretNames,
+  productionSecretNames,
+} from "./production-settings.js";
 import {
   putProductionSecrets,
   type WranglerRun,
@@ -7,7 +11,7 @@ import {
 
 const secretValues = (): Record<string, string> =>
   Object.fromEntries(
-    paidSaasSecretNames.map((name) => [name, `value-of-${name}`]),
+    productionSecretNames.map((name) => [name, `value-of-${name}`]),
   );
 
 const recordingRun = (exitCodes: number[] = []) => {
@@ -36,6 +40,33 @@ describe("putProductionSecrets", () => {
 
     const put = await putProductionSecrets(
       { PAID_SAAS_ENABLED: flag, ...secretValues() },
+      run,
+    );
+
+    expect(put).toEqual(expectedNames);
+    expect(calls.map((call) => call.args[2])).toEqual(expectedNames);
+  });
+
+  it.each([
+    {
+      name: "the anthropic matcher puts its key even with the flag off",
+      flag: "false",
+      expectedNames: [anthropicSecretName],
+    },
+    {
+      name: "the anthropic matcher adds its key to the paid secrets",
+      flag: "true",
+      expectedNames: [...paidSaasSecretNames, anthropicSecretName],
+    },
+  ])("$name", async ({ flag, expectedNames }) => {
+    const { calls, run } = recordingRun();
+
+    const put = await putProductionSecrets(
+      {
+        PAID_SAAS_ENABLED: flag,
+        CONSULTATION_MATCHER: "anthropic",
+        ...secretValues(),
+      },
       run,
     );
 

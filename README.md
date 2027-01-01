@@ -1,4 +1,5 @@
 # MVP-judgment-knowledge-oss
+
 Judgment knowledge MVP (multi-tenant prototype), open-source release
 
 判断ナレッジ MVP（マルチテナント）の実装です。ライセンスは MIT です（[LICENSE](LICENSE)）。
@@ -36,6 +37,7 @@ npx wrangler dev --local --persist-to "$PERSIST_DIR" --port 8799
    ```sh
    openssl rand -base64 32
    ```
+
    雛形にない次の名前も `.dev.vars` に書き足します。値は手元の試験用のものを使い、本番の値は使いません。`SES_REGION`、`MAIL_FROM_ADDRESS`、`SES_ACCESS_KEY_ID`、`SES_SECRET_ACCESS_KEY`、`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET`、`STRIPE_API_BASE_URL`。フラグ ON では、これらが無いとアプリの読み込みで例外になります。
 
 2. Stripe の代替として stripe-mock を起動します（Docker が必要です）。
@@ -84,47 +86,50 @@ npx wrangler dev --local --persist-to "$PERSIST_DIR" --port 8799
 
 フラグ `PAID_SAAS_ENABLED` が `true` のときだけ読まれます。
 
-| 名前                              | 種別     | 用途                                                                                                  | フラグ ON で未設定、または不正なとき                                                       |
-| --------------------------------- | -------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `PAID_SAAS_ENABLED`               | variable | 有料 SaaS 機能の ON/OFF。本番のデプロイでは `true` か `false` の明示を要求する                        | 読み込みでは未設定と `true` 以外は OFF。デプロイは値が `true` か `false` でないと止まる    |
-| `TENANT_DATA_DELETION_ENABLED`    | variable | 契約終了 90 日後の全データ削除の定期処理を有効にする（`true` のときだけ削除する）                     | `true` 以外は削除しない                                                                    |
-| `PRODUCT_NAME`                    | variable | 製品名。メールの件名、二要素認証アプリに表示する発行者名、ページのタイトル、画面の見出しに使う      | 空または未設定なら `判断ナレッジ`。読み込みで例外はない                                      |
-| `APP_BASE_URL`                    | variable | 申込み、パスワード再設定、決済の戻り先のリンクの基点                                                  | 未設定、または http か https の絶対 URL でないと読み込みで例外                             |
-| `ERROR_NOTIFICATION_TO`           | variable | 運営者へのエラー通知の宛先（メール）                                                                  | 読み込みでは空なら通知しない。デプロイは必須として、空なら止まる                           |
-| `TERMS_OF_SERVICE_VERSION`        | variable | 利用規約の版（R2 の本文のキーと一致させる）                                                           | 未設定なら読み込みで例外。申込みと決済を受け付けない                                       |
-| `PRIVACY_POLICY_VERSION`          | variable | プライバシーポリシーの版                                                                              | 未設定なら読み込みで例外。申込みと決済を受け付けない                                       |
-| `COMMERCIAL_TRANSACTIONS_VERSION` | variable | 特定商取引法に基づく表記の版                                                                          | 未設定なら読み込みで例外。申込みと決済を受け付けない                                       |
-| `SUBSCRIPTION_PLANS_JSON`         | variable | 料金プランの一覧（下の形式）                                                                          | 未設定、JSON として不正、または形式に合わない項目があれば読み込みで例外                    |
-| `SES_REGION`                      | variable | メール送信（Amazon SES）のリージョン                                                                  | 未設定なら読み込みで例外                                                                   |
-| `MAIL_FROM_ADDRESS`               | variable | メールの差出人アドレス                                                                                | 未設定なら読み込みで例外                                                                   |
-| `SES_ENDPOINT_URL`                | variable | メール送信の接続先の上書き（ローカルの受け口など）。空なら `https://email.{SES_REGION}.amazonaws.com` | 空なら既定の接続先。値があればその接続先へ送る                                             |
-| `STRIPE_API_BASE_URL`             | variable | 決済の接続先の上書き（ローカルの stripe-mock など）。デプロイは設定しない                             | 空なら `https://api.stripe.com`。http か https でないと読み込みで例外                      |
-| `SECRET_ENCRYPTION_KEY`           | secret   | 二要素認証の秘密の値の暗号化（AES-GCM の鍵）                                                          | 未設定、または base64 の 32 バイトでないと読み込みで例外                                   |
-| `STRIPE_SECRET_KEY`               | secret   | 決済（Checkout、定期課金、カスタマーポータル）の Stripe への認証                                      | 読み込みでは検査しない。空なら決済の呼び出しが失敗する。デプロイは必須として、空なら止まる |
-| `STRIPE_WEBHOOK_SECRET`           | secret   | Stripe の通知の署名の検証                                                                             | 空なら通知をすべて署名不一致として 400 で拒む。デプロイは必須として、空なら止まる          |
-| `SES_ACCESS_KEY_ID`               | secret   | メール送信（Amazon SES）の認証（アクセスキー ID）                                                     | 未設定なら読み込みで例外。デプロイは必須として、空なら止まる                               |
-| `SES_SECRET_ACCESS_KEY`           | secret   | メール送信（Amazon SES）の認証（シークレットアクセスキー）                                            | 未設定なら読み込みで例外。デプロイは必須として、空なら止まる                               |
+| 名前                              | 種別     | 用途                                                                                                                            | フラグ ON で未設定、または不正なとき                                                       |
+| --------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `PAID_SAAS_ENABLED`               | variable | 有料 SaaS 機能の ON/OFF。本番のデプロイでは `true` か `false` の明示を要求する                                                  | 読み込みでは未設定と `true` 以外は OFF。デプロイは値が `true` か `false` でないと止まる    |
+| `TENANT_DATA_DELETION_ENABLED`    | variable | 契約終了 90 日後の全データ削除の定期処理を有効にする（`true` のときだけ削除する）                                               | `true` 以外は削除しない                                                                    |
+| `PRODUCT_NAME`                    | variable | 製品名。メールの件名、二要素認証アプリに表示する発行者名、ページのタイトル、画面の見出しに使う                                  | 空または未設定なら `判断ナレッジ`。読み込みで例外はない                                    |
+| `APP_BASE_URL`                    | variable | 申込み、パスワード再設定、決済の戻り先のリンクの基点                                                                            | 未設定、または http か https の絶対 URL でないと読み込みで例外                             |
+| `ERROR_NOTIFICATION_TO`           | variable | 運営者へのエラー通知の宛先（メール）                                                                                            | 読み込みでは空なら通知しない。デプロイは必須として、空なら止まる                           |
+| `CONTACT_EMAIL`                   | variable | 問い合わせ先（メール）。申込みと契約の画面に表示する。解約もメールで受け付ける                                                  | 未設定、または形式が不正なら読み込みで例外。デプロイは空なら止まる                         |
+| `SUPER_ADMIN_EMAIL`               | variable | 最初の SuperAdmin のメールアドレス。本番のデプロイで 1 回だけ作る（初期パスワードは無作為で、本人がパスワードの再設定で決める） | デプロイは空または形式が不正なら止まる                                                     |
+| `STRIPE_TAX_RATE_ID`              | variable | 決済の明細に付ける Stripe の税率の識別子（消費税）                                                                              | 未設定なら読み込みで例外。決済を作らない。デプロイは空なら止まる                           |
+| `TERMS_OF_SERVICE_VERSION`        | variable | 利用規約の版（R2 の本文のキーと一致させる）                                                                                     | 未設定なら読み込みで例外。申込みと決済を受け付けない                                       |
+| `PRIVACY_POLICY_VERSION`          | variable | プライバシーポリシーの版                                                                                                        | 未設定なら読み込みで例外。申込みと決済を受け付けない                                       |
+| `COMMERCIAL_TRANSACTIONS_VERSION` | variable | 特定商取引法に基づく表記の版                                                                                                    | 未設定なら読み込みで例外。申込みと決済を受け付けない                                       |
+| `SUBSCRIPTION_PLANS_JSON`         | variable | 料金プランの一覧（下の形式）                                                                                                    | 未設定、JSON として不正、または形式に合わない項目があれば読み込みで例外                    |
+| `SES_REGION`                      | variable | メール送信（Amazon SES）のリージョン                                                                                            | 未設定なら読み込みで例外                                                                   |
+| `MAIL_FROM_ADDRESS`               | variable | メールの差出人アドレス                                                                                                          | 未設定なら読み込みで例外                                                                   |
+| `SES_ENDPOINT_URL`                | variable | メール送信の接続先の上書き（ローカルの受け口など）。空なら `https://email.{SES_REGION}.amazonaws.com`                           | 空なら既定の接続先。値があればその接続先へ送る                                             |
+| `STRIPE_API_BASE_URL`             | variable | 決済の接続先の上書き（ローカルの stripe-mock など）。デプロイは設定しない                                                       | 空なら `https://api.stripe.com`。http か https でないと読み込みで例外                      |
+| `SECRET_ENCRYPTION_KEY`           | secret   | 二要素認証の秘密の値の暗号化（AES-GCM の鍵）                                                                                    | 未設定、または base64 の 32 バイトでないと読み込みで例外                                   |
+| `STRIPE_SECRET_KEY`               | secret   | 決済（Checkout、定期課金、カスタマーポータル）の Stripe への認証                                                                | 読み込みでは検査しない。空なら決済の呼び出しが失敗する。デプロイは必須として、空なら止まる |
+| `STRIPE_WEBHOOK_SECRET`           | secret   | Stripe の通知の署名の検証                                                                                                       | 空なら通知をすべて署名不一致として 400 で拒む。デプロイは必須として、空なら止まる          |
+| `SES_ACCESS_KEY_ID`               | secret   | メール送信（Amazon SES）の認証（アクセスキー ID）                                                                               | 未設定なら読み込みで例外。デプロイは必須として、空なら止まる                               |
+| `SES_SECRET_ACCESS_KEY`           | secret   | メール送信（Amazon SES）の認証（シークレットアクセスキー）                                                                      | 未設定なら読み込みで例外。デプロイは必須として、空なら止まる                               |
 
-本番のデプロイは、フラグ ON のとき上の secret を Worker の secret として登録します（`wrangler secret put`）。値はログに出しません。`STRIPE_API_BASE_URL` は本番では設定しません。
+本番のデプロイは、フラグ ON のとき上の secret を、`CONSULTATION_MATCHER` が `anthropic` のとき `ANTHROPIC_API_KEY` も、Worker の secret として登録します（`wrangler secret put`）。値はログに出しません。`STRIPE_API_BASE_URL` は本番では設定しません。`APP_BASE_URL` のホスト名は Worker の custom domain になります。
 
 ### デプロイが扱わない設定
 
-次の名前は Worker が読みますが、デプロイの手順は書き換えません。Worker に既に設定されている値をそのまま使います。
+次の名前は Worker が読みますが、本番のデプロイは渡しません。Worker に既に設定されている値をそのまま使います。
 
 | 名前                   | 用途                                                              |
 | ---------------------- | ----------------------------------------------------------------- |
-| `CONSULTATION_MATCHER` | 相談の照合に使う方式（`anthropic` で Anthropic を使う）           |
-| `ANTHROPIC_API_KEY`    | `CONSULTATION_MATCHER` が `anthropic` のときの Anthropic の認証   |
 | `GOOGLE_CLIENT_ID`     | Google のログインのクライアント ID（両方あるときだけ有効）        |
 | `GOOGLE_CLIENT_SECRET` | Google のログインのクライアントの秘密の値（両方あるときだけ有効） |
 
 ### デプロイだけが使う名前
 
-| 名前                        | 種別     | 用途                    |
-| --------------------------- | -------- | ----------------------- |
-| `PRODUCTION_D1_DATABASE_ID` | variable | 本番 D1 の ID           |
-| `CLOUDFLARE_API_TOKEN`      | secret   | Wrangler の認証         |
-| `CLOUDFLARE_ACCOUNT_ID`     | secret   | Cloudflare のアカウント |
+| 名前                        | 種別     | 用途                                                                                          |
+| --------------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `PRODUCTION_D1_DATABASE_ID` | variable | 本番 D1 の ID                                                                                 |
+| `CONSULTATION_MATCHER`      | variable | 相談の照合に使う方式（`anthropic` で Anthropic を使う）。本番の Worker の var になる          |
+| `ANTHROPIC_API_KEY`         | secret   | `CONSULTATION_MATCHER` が `anthropic` のときの Anthropic の認証。鍵がなければデプロイは止まる |
+| `CLOUDFLARE_API_TOKEN`      | secret   | Wrangler の認証                                                                               |
+| `CLOUDFLARE_ACCOUNT_ID`     | secret   | Cloudflare のアカウント                                                                       |
 
 ## プラン定義の形式
 

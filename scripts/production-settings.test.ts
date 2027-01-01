@@ -28,6 +28,9 @@ const completePaidEnv = (): Record<string, string | undefined> => ({
   SES_SECRET_ACCESS_KEY: "secret-test-value",
   APP_BASE_URL: "https://app.example.test",
   ERROR_NOTIFICATION_TO: "ops@example.test",
+  CONTACT_EMAIL: "contact@example.test",
+  SUPER_ADMIN_EMAIL: "admin@example.test",
+  STRIPE_TAX_RATE_ID: "txr_1",
   TERMS_OF_SERVICE_VERSION: "2026-01",
   PRIVACY_POLICY_VERSION: "2026-01",
   COMMERCIAL_TRANSACTIONS_VERSION: "2026-01",
@@ -79,6 +82,44 @@ describe("productionSettingProblems", () => {
       expected: [
         "Missing production secret or variable: SECRET_ENCRYPTION_KEY, STRIPE_WEBHOOK_SECRET, SES_REGION",
       ],
+    },
+    {
+      name: "flag on with a contact email that is not an address is reported",
+      env: { ...completePaidEnv(), CONTACT_EMAIL: "contact.example.test" },
+      expected: [
+        "Invalid production setting: CONTACT_EMAIL must be an email address (PAID_SAAS_ENABLED is true)",
+      ],
+    },
+    {
+      name: "flag on with a super admin email that is not an address is reported",
+      env: { ...completePaidEnv(), SUPER_ADMIN_EMAIL: "admin.example.test" },
+      expected: [
+        "Invalid production setting: SUPER_ADMIN_EMAIL must be an email address (PAID_SAAS_ENABLED is true)",
+      ],
+    },
+    {
+      name: "flag on without a tax rate id names the variable",
+      env: { ...completePaidEnv(), STRIPE_TAX_RATE_ID: undefined },
+      expected: ["Missing production secret or variable: STRIPE_TAX_RATE_ID"],
+    },
+    {
+      name: "flag off without a super admin or contact email needs nothing",
+      env: { PAID_SAAS_ENABLED: "false" },
+      expected: [],
+    },
+    {
+      name: "anthropic matcher without its key is reported even with the flag off",
+      env: { PAID_SAAS_ENABLED: "false", CONSULTATION_MATCHER: "anthropic" },
+      expected: ["Missing production secret or variable: ANTHROPIC_API_KEY"],
+    },
+    {
+      name: "anthropic matcher with its key and the flag on needs nothing",
+      env: {
+        ...completePaidEnv(),
+        CONSULTATION_MATCHER: "anthropic",
+        ANTHROPIC_API_KEY: "anthropic-test-value",
+      },
+      expected: [],
     },
     {
       name: "flag on with an encryption key that is not 32 bytes is reported without its value",

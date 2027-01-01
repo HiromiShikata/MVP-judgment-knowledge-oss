@@ -1,9 +1,8 @@
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
-  isPaidSaasEnabled,
   type ProductionEnv,
-  paidSaasSecretNames,
+  productionSecretNamesFor,
 } from "./production-settings.js";
 
 export type WranglerRun = (args: string[], input: string) => Promise<number>;
@@ -20,9 +19,8 @@ export const putProductionSecrets = async (
   env: ProductionEnv,
   runWrangler: WranglerRun,
 ): Promise<string[]> => {
-  if (!isPaidSaasEnabled(env)) return [];
   const put: string[] = [];
-  for (const name of paidSaasSecretNames) {
+  for (const name of productionSecretNamesFor(env)) {
     const value = env[name] ?? "";
     const exitCode = await runWrangler(productionSecretPutArgs(name), value);
     if (exitCode !== 0)
@@ -50,6 +48,6 @@ if (
 ) {
   const put = await putProductionSecrets(process.env, runWranglerWithStdin);
   if (put.length === 0)
-    console.log("PAID_SAAS_ENABLED is not true, no production secret was put.");
+    console.log("No production secret is required for these settings.");
   else console.log(`Put production secrets: ${put.join(", ")}`);
 }

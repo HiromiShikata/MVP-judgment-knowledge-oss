@@ -7,6 +7,17 @@ import {
 
 const localDatabaseId = "local-development";
 
+const customDomainRoute = (appBaseUrl: string): string => {
+  if (appBaseUrl.trim() === "") return "";
+  let hostname: string;
+  try {
+    hostname = new URL(appBaseUrl).hostname;
+  } catch {
+    throw new Error("APP_BASE_URL must be an absolute URL");
+  }
+  return `[[routes]]\npattern = ${JSON.stringify(hostname)}\ncustom_domain = true\n`;
+};
+
 export const renderProductionWranglerToml = (
   source: string,
   env: Record<string, string | undefined>,
@@ -27,10 +38,11 @@ export const renderProductionWranglerToml = (
     databaseLine,
     `database_id = ${JSON.stringify(env.PRODUCTION_D1_DATABASE_ID)}`,
   );
+  const route = customDomainRoute(env.APP_BASE_URL ?? "");
   const vars = productionVarNames
     .map((name) => `${name} = ${JSON.stringify(env[name] ?? "")}`)
     .join("\n");
-  return `${bindings}\n[vars]\n${vars}\n`;
+  return `${bindings}\n${route}[vars]\n${vars}\n`;
 };
 
 if (

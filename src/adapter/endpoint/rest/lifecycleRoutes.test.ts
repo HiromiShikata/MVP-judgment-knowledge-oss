@@ -50,6 +50,7 @@ const paidSaasConfig = (
   plans: [plan],
   appBaseUrl: "https://app.example",
   errorNotificationTo: "ops@example.test",
+  contactEmail: "contact@example.test",
   tenantDataDeletionEnabled,
   legalVersions: {
     termsOfService: "2026-01",

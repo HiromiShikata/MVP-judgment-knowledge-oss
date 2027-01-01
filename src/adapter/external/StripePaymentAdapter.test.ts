@@ -10,6 +10,7 @@ import {
 const API_BASE_URL = "http://stripe-mock.test:12111";
 const SECRET_KEY = "sk_test_unit_only";
 const WEBHOOK_SECRET = "whsec_unit_only";
+const TAX_RATE_ID = "txr_unit_standard";
 
 type CapturedRequest = {
   url: string;
@@ -44,6 +45,7 @@ const adapterWith = (responses: unknown[] = []) => {
   const adapter = new StripePaymentAdapter({
     secretKey: SECRET_KEY,
     webhookSecret: WEBHOOK_SECRET,
+    taxRateId: TAX_RATE_ID,
     apiBaseUrl: API_BASE_URL,
     fetchFunction: stub.fetchFunction,
   });
@@ -99,13 +101,21 @@ describe("StripePaymentAdapter construction", () => {
       name: "an empty webhook secret",
       secretKey: SECRET_KEY,
       webhookSecret: " ",
+      taxRateId: TAX_RATE_ID,
     },
-  ])("refuses $name", ({ secretKey, webhookSecret }) => {
+    {
+      name: "an empty tax rate id",
+      secretKey: SECRET_KEY,
+      webhookSecret: WEBHOOK_SECRET,
+      taxRateId: "",
+    },
+  ])("refuses $name", ({ secretKey, webhookSecret, taxRateId }) => {
     expect(
       () =>
         new StripePaymentAdapter({
           secretKey,
           webhookSecret,
+          taxRateId,
           apiBaseUrl: API_BASE_URL,
         }),
     ).toThrow();
@@ -117,6 +127,7 @@ describe("StripePaymentAdapter construction", () => {
         new StripePaymentAdapter({
           secretKey: SECRET_KEY,
           webhookSecret: WEBHOOK_SECRET,
+          taxRateId: TAX_RATE_ID,
           apiBaseUrl: "ftp://stripe-mock.test",
         }),
     ).toThrow();
@@ -178,6 +189,7 @@ describe("request building", () => {
     expect(form.get("allowed_payment_method_types[0]")).toBe("card");
     expect(form.get("line_items[0][price]")).toBe("price_standard_monthly");
     expect(form.get("line_items[0][quantity]")).toBe("1");
+    expect(form.get("line_items[0][tax_rates][0]")).toBe(TAX_RATE_ID);
     expect(form.get("subscription_data[metadata][tenantId]")).toBe("tenant-a");
     expect(form.get("success_url")).toBe(
       "https://app.example/subscription?checkout=success",
