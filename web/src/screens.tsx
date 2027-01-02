@@ -8,7 +8,6 @@ import {
   FileText,
   FolderOpen,
   Globe2,
-  Users,
 } from "lucide-react";
 import {
   type FormEvent,
@@ -42,6 +41,7 @@ import {
   DocumentJudgmentList,
 } from "./adapter/presentation/documentJudgmentList";
 import { DocumentSourceLink } from "./adapter/presentation/documentSourceLink";
+import { UsersPrevious } from "./adapter/presentation/icons";
 import { JudgmentCaseContent } from "./adapter/presentation/judgmentCaseContent";
 import { Page } from "./adapter/presentation/layout";
 import {
@@ -2503,7 +2503,7 @@ export function UsersPage() {
       <Card aria-label="テナントの Owner" className="tenant-owner-card">
         <div className="card-h">
           <h2>
-            <Users aria-hidden="true" />
+            <UsersPrevious aria-hidden="true" />
             テナントの Owner
           </h2>
         </div>
@@ -3046,7 +3046,7 @@ export function SettingsPage() {
         <Card aria-label="利用者">
           <div className="card-h">
             <h2>
-              <Users aria-hidden="true" />
+              <UsersPrevious aria-hidden="true" />
               利用者
             </h2>
           </div>
