@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@playwright/test": "1.60.0",
+    "@playwright/test": "1.66.1",
     "@storybook/react": "latest",
     "@storybook/react-vite": "latest",
     "@types/node": "26.6.12",
@@ -46,7 +46,7 @@
     "@radix-ui/react-tabs": "latest",
     "@anthropic-ai/sdk": "1.25.0",
     "@vitejs/plugin-react": "latest",
-    "hono": "5.0.6",
+    "hono": "5.0.8",
     "react": "latest",
     "react-dom": "latest",
     "react-router-dom": "latest",
