@@ -45,9 +45,11 @@ const body = async (c: Context): Promise<JsonBody> => {
 };
 const token = (c: Context) =>
   c.req.header("cookie")?.match(/session=([^;]+)/)?.[1] ?? "";
-// Ceiling on the raw multipart body, checked before parsing. It sits above the
-// 20 MiB attachment total so that the precise post-parse checks still report
-// the attachment errors; it only bounds how much a request can make us read.
+/*
+ * Ceiling on the raw multipart body, checked before parsing. It sits above the
+ * 20 MiB attachment total so that the precise post-parse checks still report
+ * the attachment errors; it only bounds how much a request can make us read.
+ */
 const MAX_MULTIPART_BODY_BYTES = 32 * 1024 * 1024;
 const readMultipartForm = async (
   request: Request,
