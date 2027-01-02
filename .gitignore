@@ -11,3 +11,12 @@ playwright-report/
 web/.storybook/storybook.lock
 
 .tmp/
+
+# Secrets and key material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
