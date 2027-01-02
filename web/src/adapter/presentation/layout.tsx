@@ -13,11 +13,11 @@ import {
   Shield,
   Tag,
   UserCircle,
-  Users,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "../../shared/session";
+import { UsersPrevious } from "./icons";
 import { Button } from "./ui";
 
 const groups = [
@@ -40,7 +40,7 @@ const groups = [
   {
     title: "管理",
     links: [
-      ["/users", "利用者", Users],
+      ["/users", "利用者", UsersPrevious],
       ["/organizations", "組織", Building2],
       ["/roles", "ロール", Shield],
       ["/settings", "設定", Settings],
@@ -214,7 +214,7 @@ const icons: Record<string, typeof Gauge> = {
   判断の事例: List,
   判断軸: Tag,
   資料: FileText,
-  利用者: Users,
+  利用者: UsersPrevious,
   組織: Building2,
   ロール: Shield,
   設定: Settings,
