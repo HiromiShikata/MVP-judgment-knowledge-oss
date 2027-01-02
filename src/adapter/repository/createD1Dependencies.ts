@@ -108,8 +108,17 @@ export const createD1Dependencies = (
     if (!apiKey)
       throw new Error("ANTHROPIC_API_KEY is required for anthropic matcher");
     const client = createAnthropicMessagesClient(apiKey);
+    const usageRepository = new D1AiUsageRepository(env.DB);
     dependencies.consultationMatching =
-      new AnthropicConsultationMatchingAdapter(client);
+      new AnthropicConsultationMatchingAdapter(client, {
+        usageRepository,
+        dailyLimit: parseAiDailyLimit(
+          "AI_DAILY_CONSULTATION_LIMIT",
+          env.AI_DAILY_CONSULTATION_LIMIT,
+          defaultAiDailyConsultationLimit,
+        ),
+        now: () => new Date(),
+      });
     if (!hasDocumentExtraction)
       dependencies.documentExtraction = new AnthropicDocumentExtractionAdapter(
         client,

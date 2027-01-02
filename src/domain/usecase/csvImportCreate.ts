@@ -1,6 +1,9 @@
 import { BadRequestError } from "../entity/DomainError.js";
 import type { AppDependencies } from "./adapter-interface/ports.js";
-import { requireTenantAccess } from "./administrationSupport.js";
+import {
+  canAssignRoles,
+  requireTenantAccess,
+} from "./administrationSupport.js";
 export type CsvImportInput = {
   kind: "organizations" | "users";
   content: string;
@@ -31,7 +34,7 @@ export const csvImportCreate = async (
 ): Promise<{ rows: CsvRow[] }> => {
   const permission =
     input.kind === "organizations" ? "manageOrganizations" : "manageUsers";
-  const { tenantId } = await requireTenantAccess(
+  const { auth, tenantId } = await requireTenantAccess(
     dependencies,
     token,
     permission,
@@ -71,9 +74,8 @@ export const csvImportCreate = async (
     const roleNames = (values[header.indexOf("roles")] ?? "")
       .split(";")
       .filter(Boolean);
-    const roles = (
-      await dependencies.roleRepository.listRoles(tenantId)
-    ).filter((role) => roleNames.includes(role.name));
+    const allRoles = await dependencies.roleRepository.listRoles(tenantId);
+    const roles = allRoles.filter((role) => roleNames.includes(role.name));
     if (roles.length !== roleNames.length) {
       rows.push({
         line: index + 2,
@@ -109,6 +111,14 @@ export const csvImportCreate = async (
         line: index + 2,
         status: "error",
         message: "Email belongs to another tenant",
+      });
+      continue;
+    }
+    if (!canAssignRoles(auth.user, allRoles, roles, auth.permissions)) {
+      rows.push({
+        line: index + 2,
+        status: "error",
+        message: "Role assignment is not permitted",
       });
       continue;
     }

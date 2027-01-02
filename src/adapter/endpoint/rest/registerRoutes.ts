@@ -45,6 +45,45 @@ const body = async (c: Context): Promise<JsonBody> => {
 };
 const token = (c: Context) =>
   c.req.header("cookie")?.match(/session=([^;]+)/)?.[1] ?? "";
+/*
+ * Ceiling on the raw multipart body, checked before parsing. It sits above the
+ * 20 MiB attachment total so that the precise post-parse checks still report
+ * the attachment errors; it only bounds how much a request can make us read.
+ */
+const MAX_MULTIPART_BODY_BYTES = 32 * 1024 * 1024;
+const readMultipartForm = async (
+  request: Request,
+): Promise<FormData | null> => {
+  if (
+    Number(request.headers.get("content-length") ?? "0") >
+    MAX_MULTIPART_BODY_BYTES
+  )
+    return null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const reader = request.body?.getReader();
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_MULTIPART_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new Response(bytes, {
+    headers: { "content-type": request.headers.get("content-type") ?? "" },
+  }).formData();
+};
 const numberValue = (value: string | undefined, fallback: number) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -429,7 +468,13 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       bytes: Uint8Array;
     }[] = [];
     if (multipart) {
-      const form = await c.req.formData();
+      const form = await readMultipartForm(c.req.raw);
+      if (!form)
+        return json(
+          c,
+          { error: "リクエストの合計サイズが上限を超えています" },
+          413,
+        );
       input.situation = form.get("situation");
       input.organizationId = form.get("organizationId");
       const files = form
@@ -1156,46 +1201,56 @@ export const registerRoutes = (d: AppDependencies): Hono => {
     const currentTenant = await tenant(c);
     if (!currentTenant) return json(c, { error: "Unauthorized" }, 401);
     const values = current.permissions;
+    const holds = (permission: PermissionCode) =>
+      values.includes(permission) || values.includes("manageTenants");
     const visibleIds = values.includes("manageTenants")
       ? null
       : current.user.viewableOrganizationIds;
-    const cases = await d.judgmentCaseRepository.listJudgmentCases({
-      tenantId: currentTenant.id,
-      viewableOrganizationIds: visibleIds,
-      organizationId: null,
-      criterionId: null,
-      documentId: null,
-      query: "",
-      limit: 10000,
-      offset: 0,
-    });
-    const criteria = await d.judgmentCriterionRepository.listJudgmentCriteria({
-      tenantId: currentTenant.id,
-      viewableOrganizationIds: visibleIds,
-      query: "",
-      limit: 10000,
-      offset: 0,
-    });
-    const documents = await d.documentRepository.listDocuments({
-      tenantId: currentTenant.id,
-      status: null,
-      query: "",
-      limit: 10000,
-      offset: 0,
-    });
-    const consultations = await d.consultationRepository.listConsultations({
-      tenantId: currentTenant.id,
-      askerId: current.user.id,
-      viewableOrganizationIds: visibleIds,
-      organizationScope: true,
-      status: "unrecorded",
-      query: "",
-      limit: 10000,
-      offset: 0,
-    });
+    const cases = holds("viewJudgmentCases")
+      ? await d.judgmentCaseRepository.listJudgmentCases({
+          tenantId: currentTenant.id,
+          viewableOrganizationIds: visibleIds,
+          organizationId: null,
+          criterionId: null,
+          documentId: null,
+          query: "",
+          limit: 10000,
+          offset: 0,
+        })
+      : null;
+    const criteria = holds("viewJudgmentCriteria")
+      ? await d.judgmentCriterionRepository.listJudgmentCriteria({
+          tenantId: currentTenant.id,
+          viewableOrganizationIds: visibleIds,
+          query: "",
+          limit: 10000,
+          offset: 0,
+        })
+      : null;
+    const documents = holds("registerDocuments")
+      ? await d.documentRepository.listDocuments({
+          tenantId: currentTenant.id,
+          status: null,
+          query: "",
+          limit: 10000,
+          offset: 0,
+        })
+      : null;
+    const consultations = holds("consult")
+      ? await d.consultationRepository.listConsultations({
+          tenantId: currentTenant.id,
+          askerId: current.user.id,
+          viewableOrganizationIds: visibleIds,
+          organizationScope: true,
+          status: "unrecorded",
+          query: "",
+          limit: 10000,
+          offset: 0,
+        })
+      : null;
     const organizationIds = [
       ...new Set(
-        cases.items.flatMap((item) =>
+        (cases?.items ?? []).flatMap((item) =>
           item.deciders.map((decider) => decider.organizationId),
         ),
       ),
@@ -1211,16 +1266,15 @@ export const registerRoutes = (d: AppDependencies): Hono => {
       })),
     );
     return json(c, {
-      unrecordedConsultationCount: consultations.total,
-      documentsAwaitingReviewCount: documents.items.filter(
-        (item) => item.status === "review",
-      ).length,
-      judgmentCaseCount: cases.total,
-      judgmentCriterionCount: criteria.total,
-      extractedDocumentCount:
-        values.includes("registerDocuments") || values.includes("manageTenants")
-          ? documents.items.filter((item) => item.status === "extracted").length
-          : null,
+      unrecordedConsultationCount: consultations?.total ?? null,
+      documentsAwaitingReviewCount: documents
+        ? documents.items.filter((item) => item.status === "review").length
+        : null,
+      judgmentCaseCount: cases?.total ?? null,
+      judgmentCriterionCount: criteria?.total ?? null,
+      extractedDocumentCount: documents
+        ? documents.items.filter((item) => item.status === "extracted").length
+        : null,
       organizationCaseCounts,
     });
   });

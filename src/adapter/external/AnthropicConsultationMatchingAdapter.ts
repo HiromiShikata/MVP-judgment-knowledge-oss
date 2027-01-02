@@ -1,6 +1,18 @@
 import type { ConsultationMatchingPort } from "../../domain/usecase/adapter-interface/ports.js";
+import {
+  AiDailyLimitExceededError,
+  nextUtcMidnight,
+} from "./AiDailyLimitExceededError.js";
 import type { AnthropicMessagesClient } from "./AnthropicDocumentExtractionAdapter.js";
 import { matchingSystemInstruction } from "./sharedJudgmentInstructions.js";
+
+type UsageRepository = {
+  reserve(input: {
+    kind: "consultation" | "extraction";
+    limit: number;
+    now: Date;
+  }): Promise<boolean>;
+};
 
 const schema = {
   type: "object",
@@ -21,7 +33,14 @@ const schema = {
 export class AnthropicConsultationMatchingAdapter
   implements ConsultationMatchingPort
 {
-  constructor(private readonly client: AnthropicMessagesClient) {}
+  constructor(
+    private readonly client: AnthropicMessagesClient,
+    private readonly options: {
+      usageRepository: UsageRepository;
+      dailyLimit: number;
+      now: () => Date;
+    },
+  ) {}
   async rankJudgmentCases(input: {
     situation: string;
     candidates: {
@@ -43,6 +62,15 @@ export class AnthropicConsultationMatchingAdapter
     >;
   }) {
     const attachments = input.attachments ?? [];
+    const now = this.options.now();
+    if (
+      !(await this.options.usageRepository.reserve({
+        kind: "consultation",
+        limit: this.options.dailyLimit,
+        now,
+      }))
+    )
+      throw new AiDailyLimitExceededError(nextUtcMidnight(now));
     const response = await this.client.createMessage({
       model: "claude-sonnet-5-6",
       system: `${matchingSystemInstruction}\n${JSON.stringify(input.candidates)}`,

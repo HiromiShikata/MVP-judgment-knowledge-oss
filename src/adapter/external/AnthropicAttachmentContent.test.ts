@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AnthropicConsultationMatchingAdapter } from "./AnthropicConsultationMatchingAdapter.js";
 
+const unlimitedUsage = {
+  usageRepository: { reserve: async () => true },
+  dailyLimit: 100,
+  now: () => new Date("2027-01-02T00:00:00Z"),
+};
 describe("Anthropic consultation attachment content", () => {
   it("sends only the text block when there are no attachments", async () => {
     const calls: Record<string, unknown>[] = [];
@@ -13,7 +18,10 @@ describe("Anthropic consultation attachment content", () => {
         };
       },
     };
-    await new AnthropicConsultationMatchingAdapter(client).rankJudgmentCases({
+    await new AnthropicConsultationMatchingAdapter(
+      client,
+      unlimitedUsage,
+    ).rankJudgmentCases({
       situation: "相談状況",
       candidates: [],
       limit: 5,
@@ -37,7 +45,10 @@ describe("Anthropic consultation attachment content", () => {
         };
       },
     };
-    await new AnthropicConsultationMatchingAdapter(client).rankJudgmentCases({
+    await new AnthropicConsultationMatchingAdapter(
+      client,
+      unlimitedUsage,
+    ).rankJudgmentCases({
       situation: "相談状況",
       candidates: [],
       limit: 5,
@@ -90,9 +101,10 @@ describe("Anthropic consultation attachment content", () => {
         { kind: "csv", fileName: "measurements.csv", text: csvText },
       ],
     };
-    await new AnthropicConsultationMatchingAdapter(client).rankJudgmentCases(
-      matchingInput,
-    );
+    await new AnthropicConsultationMatchingAdapter(
+      client,
+      unlimitedUsage,
+    ).rankJudgmentCases(matchingInput);
     const messages = (calls[0].messages as { content: unknown[] }[])[0];
     expect(messages.content[0]).toEqual(
       expect.objectContaining({ type: "text" }),

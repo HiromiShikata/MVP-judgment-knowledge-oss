@@ -360,11 +360,13 @@ export function ApiState({
   return <>{children}</>;
 }
 export function DashboardPage() {
+  const countText = (value: number | null) =>
+    value === null ? "—" : String(value);
   const result = useApiResult<{
-    unrecordedConsultationCount: number;
-    documentsAwaitingReviewCount: number;
-    judgmentCaseCount: number;
-    judgmentCriterionCount: number;
+    unrecordedConsultationCount: number | null;
+    documentsAwaitingReviewCount: number | null;
+    judgmentCaseCount: number | null;
+    judgmentCriterionCount: number | null;
     extractedDocumentCount: number | null;
     organizationCaseCounts: {
       organizationId: string;
@@ -385,13 +387,13 @@ export function DashboardPage() {
         <div className="kpi-row two">
           <Metric
             label="判断未記録の相談"
-            value={String(result.data.unrecordedConsultationCount)}
+            value={countText(result.data.unrecordedConsultationCount)}
             to="/consultations?status=unrecorded"
             Icon={AlertCircle}
           />
           <Metric
             label="抽出結果の確認待ち資料"
-            value={String(result.data.documentsAwaitingReviewCount)}
+            value={countText(result.data.documentsAwaitingReviewCount)}
             to="/documents?status=review"
             Icon={FolderOpen}
           />
@@ -399,23 +401,19 @@ export function DashboardPage() {
         <div className="kpi-row">
           <Metric
             label="判断の事例"
-            value={String(result.data.judgmentCaseCount)}
+            value={countText(result.data.judgmentCaseCount)}
             to="/judgment-cases"
             Icon={BookOpen}
           />
           <Metric
             label="判断軸"
-            value={String(result.data.judgmentCriterionCount)}
+            value={countText(result.data.judgmentCriterionCount)}
             to="/judgment-criteria"
             Icon={CheckCircle2}
           />
           <Metric
             label="抽出済みの資料"
-            value={
-              result.data.extractedDocumentCount === null
-                ? "—"
-                : String(result.data.extractedDocumentCount)
-            }
+            value={countText(result.data.extractedDocumentCount)}
             to="/documents?status=extracted"
             Icon={FileText}
           />

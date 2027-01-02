@@ -21,17 +21,23 @@ export const canAssignRoles = (
   allRoles: Role[],
   selectedRoles: Role[],
   permissions: PermissionCode[],
-): boolean =>
-  selectedRoles.every(
+): boolean => {
+  const holdsEveryPermission = permissions.includes("manageTenants");
+  return selectedRoles.every(
     (role) =>
       role.kind !== "superAdmin" &&
       (role.kind !== "owner" ||
-        permissions.includes("manageTenants") ||
+        holdsEveryPermission ||
         allRoles.some(
           (candidate) =>
             candidate.kind === "owner" && actor.roleIds.includes(candidate.id),
+        )) &&
+      (holdsEveryPermission ||
+        role.permissions.every((permission) =>
+          permissions.includes(permission),
         )),
   );
+};
 
 export const userView = async (
   dependencies: AppDependencies,

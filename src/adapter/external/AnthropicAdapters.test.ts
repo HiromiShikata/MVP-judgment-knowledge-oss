@@ -56,6 +56,11 @@ const assertCommonRequest = (
   expect(parameters.max_tokens).toBe(maxTokens);
 };
 
+const unlimitedUsage = {
+  usageRepository: { reserve: async () => true },
+  dailyLimit: 100,
+  now: () => new Date("2027-01-02T00:00:00Z"),
+};
 describe("AnthropicDocumentExtractionAdapter", () => {
   it("sends a PDF document before the extraction prompt with exact request settings", async () => {
     const client = createClient(
@@ -188,6 +193,7 @@ describe("AnthropicConsultationMatchingAdapter", () => {
     );
     const result = await new AnthropicConsultationMatchingAdapter(
       client,
+      unlimitedUsage,
     ).rankJudgmentCases({
       situation: "相談状況",
       candidates,
@@ -225,6 +231,7 @@ describe("AnthropicConsultationMatchingAdapter", () => {
     );
     const result = await new AnthropicConsultationMatchingAdapter(
       client,
+      unlimitedUsage,
     ).rankJudgmentCases({
       situation: "状況",
       candidates,
@@ -239,7 +246,10 @@ describe("AnthropicConsultationMatchingAdapter", () => {
 
   it("sends each attachment once as a typed content block without serializing attachment bytes", async () => {
     const client = createClient(JSON.stringify({ matches: [] }));
-    await new AnthropicConsultationMatchingAdapter(client).rankJudgmentCases({
+    await new AnthropicConsultationMatchingAdapter(
+      client,
+      unlimitedUsage,
+    ).rankJudgmentCases({
       situation: "相談状況",
       candidates,
       limit: 5,
@@ -272,6 +282,7 @@ describe("AnthropicConsultationMatchingAdapter", () => {
     ]) {
       const adapter = new AnthropicConsultationMatchingAdapter(
         createClient("{}", stopReason),
+        unlimitedUsage,
       );
       await expect(
         adapter.rankJudgmentCases({ situation: "状況", candidates, limit: 2 }),
@@ -283,11 +294,31 @@ describe("AnthropicConsultationMatchingAdapter", () => {
     await expect(
       new AnthropicConsultationMatchingAdapter(
         createClient("{"),
+        unlimitedUsage,
       ).rankJudgmentCases({
         situation: "状況",
         candidates,
         limit: 2,
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("Anthropic consultation daily limit", () => {
+  it("does not call the model once the daily consultation limit is reserved", async () => {
+    const client = createClient(JSON.stringify({ matches: [] }));
+    const adapter = new AnthropicConsultationMatchingAdapter(client, {
+      usageRepository: { reserve: async () => false },
+      dailyLimit: 1,
+      now: () => new Date("2027-01-02T10:00:00Z"),
+    });
+    await expect(
+      adapter.rankJudgmentCases({
+        situation: "状況",
+        candidates: [],
+        limit: 2,
+      }),
+    ).rejects.toThrow("1日の利用上限");
+    expect(client.calls).toHaveLength(0);
   });
 });
